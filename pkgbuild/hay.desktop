@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Hay
+Comment=A little music player
+Comment[de]=Ein kleiner Musikplayer
+GenericName=Music Player
+GenericName[de]=Musikplayer
+Exec=hay %F
+Icon=hay
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/mp4;audio/aac;audio/x-wav;audio/x-aiff;audio/x-ms-wma;audio/x-ape;audio/x-matroska;audio/x-wavpack;inode/directory;
+Keywords=music;audio;player;mp3;flac;
+StartupWMClass=hay

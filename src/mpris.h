@@ -1,0 +1,107 @@
+#pragma once
+
+#include <QDBusAbstractAdaptor>
+#include <QDBusObjectPath>
+#include <QStringList>
+#include <QVariantMap>
+
+class Backend;
+
+// MPRIS, so the keyboard's media keys, playerctl, and the desktop's media
+// widgets can see and control what Hay is playing.
+class Mpris : public QObject {
+    Q_OBJECT
+
+public:
+    explicit Mpris(Backend *backend, QObject *parent = nullptr);
+    Backend *backend() const { return m_backend; }
+
+private:
+    void notify(const QStringList &properties);
+
+    Backend *m_backend;
+};
+
+class MprisRoot : public QDBusAbstractAdaptor {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.mpris.MediaPlayer2")
+    Q_PROPERTY(bool CanQuit READ canQuit)
+    Q_PROPERTY(bool CanRaise READ canRaise)
+    Q_PROPERTY(bool HasTrackList READ hasTrackList)
+    Q_PROPERTY(QString Identity READ identity)
+    Q_PROPERTY(QString DesktopEntry READ desktopEntry)
+    Q_PROPERTY(QStringList SupportedUriSchemes READ supportedUriSchemes)
+    Q_PROPERTY(QStringList SupportedMimeTypes READ supportedMimeTypes)
+
+public:
+    explicit MprisRoot(Mpris *parent) : QDBusAbstractAdaptor(parent), m_mpris(parent) {}
+
+    bool canQuit() const { return true; }
+    bool canRaise() const { return true; }
+    bool hasTrackList() const { return false; }
+    QString identity() const { return QStringLiteral("Hay"); }
+    QString desktopEntry() const { return QStringLiteral("hay"); }
+    QStringList supportedUriSchemes() const { return {QStringLiteral("file")}; }
+    QStringList supportedMimeTypes() const;
+
+public slots:
+    void Raise();
+    void Quit();
+
+private:
+    Mpris *m_mpris;
+};
+
+class MprisPlayer : public QDBusAbstractAdaptor {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.mpris.MediaPlayer2.Player")
+    Q_PROPERTY(QString PlaybackStatus READ playbackStatus)
+    Q_PROPERTY(QString LoopStatus READ loopStatus WRITE setLoopStatus)
+    Q_PROPERTY(double Rate READ rate WRITE setRate)
+    Q_PROPERTY(bool Shuffle READ shuffle WRITE setShuffle)
+    Q_PROPERTY(QVariantMap Metadata READ metadata)
+    Q_PROPERTY(double Volume READ volume WRITE setVolume)
+    Q_PROPERTY(qlonglong Position READ position)
+    Q_PROPERTY(double MinimumRate READ rate)
+    Q_PROPERTY(double MaximumRate READ rate)
+    Q_PROPERTY(bool CanGoNext READ hasTracks)
+    Q_PROPERTY(bool CanGoPrevious READ hasTracks)
+    Q_PROPERTY(bool CanPlay READ hasTracks)
+    Q_PROPERTY(bool CanPause READ hasTracks)
+    Q_PROPERTY(bool CanSeek READ hasTracks)
+    Q_PROPERTY(bool CanControl READ canControl)
+
+public:
+    explicit MprisPlayer(Mpris *parent) : QDBusAbstractAdaptor(parent), m_mpris(parent) {}
+
+    QString playbackStatus() const;
+    QString loopStatus() const;
+    void setLoopStatus(const QString &status);
+    double rate() const { return 1.0; }
+    void setRate(double) {}
+    bool shuffle() const;
+    void setShuffle(bool shuffle);
+    QVariantMap metadata() const;
+    double volume() const;
+    void setVolume(double volume);
+    qlonglong position() const;
+    bool hasTracks() const;
+    bool canControl() const { return true; }
+
+public slots:
+    void Next();
+    void Previous();
+    void Pause();
+    void PlayPause();
+    void Stop();
+    void Play();
+    void Seek(qlonglong offset);
+    void SetPosition(const QDBusObjectPath &trackId, qlonglong position);
+    void OpenUri(const QString &uri);
+
+signals:
+    void Seeked(qlonglong position);
+
+private:
+    Mpris *m_mpris;
+};
