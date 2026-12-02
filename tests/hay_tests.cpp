@@ -88,6 +88,24 @@ private slots:
         QVERIFY(!backend.playing());
     }
 
+    void droppingAppendsAndPlaysTheFirstAdded()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("a");
+        QDir(dir.path()).mkpath("b");
+        for (const char *name : {"a/1.mp3", "a/2.mp3", "b/1.flac", "b/2.flac", "b/notes.txt"})
+            touch(dir.filePath(name));
+        Backend backend(dir.filePath("state"), dir.filePath("cache"), nullptr, nullptr, kNoTool, kNoTool);
+        backend.add({QUrl::fromLocalFile(dir.filePath("a"))});
+        QCOMPARE(backend.currentIndex(), 0);
+
+        // A folder dropped later: its audio goes to the end, and its first plays.
+        backend.add({QUrl::fromLocalFile(dir.filePath("b"))}, true);
+        QCOMPARE(backend.playlist()->count(), 4);
+        QCOMPARE(backend.currentIndex(), 2);
+        QVERIFY(backend.playlist()->at(2).url.toLocalFile().endsWith("b/1.flac"));
+    }
+
     void addingNothingSaysSo()
     {
         QTemporaryDir dir;
@@ -230,6 +248,32 @@ private slots:
         Theme theme(dir.path());
         QCOMPARE(theme.accent(), QString("#112233"));
         QCOMPARE(theme.accentForeground(), QString("white"));
+    }
+
+    void themeReadsBackgroundAndForeground()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        write(dir.path() + "/theme/colors.toml",
+              "accent = \"#7daea3\"\nbackground = \"#282828\"\ndark_background = \"#1e1e1e\"\n"
+              "foreground = \"#d4be98\"\n");
+        Theme theme(dir.path());
+        QCOMPARE(theme.background(), QColor("#282828"));
+        QCOMPARE(theme.foreground(), QColor("#d4be98"));
+        QVERIFY(theme.dark());
+        // Shades run from the background to the foreground, in order.
+        const QList<QColor> shades{theme.background(), theme.surface(), theme.hover(), theme.line(),
+                                   theme.faint(), theme.hint(), theme.subtle(), theme.muted(), theme.foreground()};
+        for (int i = 1; i < shades.size(); ++i)
+            QVERIFY(shades[i].lightnessF() > shades[i - 1].lightnessF());
+
+        // A light theme reads as light, and a theme without colours keeps Hay's own.
+        write(dir.path() + "/theme/colors.toml", "background = \"#fbf1c7\"\nforeground = \"#3c3836\"\n");
+        QTRY_VERIFY(!theme.dark());
+        QTemporaryDir empty;
+        Theme fallback(empty.path());
+        QCOMPARE(fallback.background(), QColor("#0e0e10"));
+        QVERIFY(fallback.dark());
     }
 
     void themeFollowsHyprlandRounding()

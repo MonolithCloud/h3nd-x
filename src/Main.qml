@@ -14,14 +14,14 @@ ApplicationWindow {
     minimumHeight: 260
     visible: true
     title: backend.title.length > 0 ? qsTr("%1 — Hay").arg(backend.title) : "Hay"
-    color: "#0e0e10"
+    color: theme.background
+    Behavior on color { ColorAnimation { duration: 300 } }
 
-    Material.theme: Material.Dark
+    Material.theme: theme.dark ? Material.Dark : Material.Light
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
-    readonly property color dim: "#8a8a92"
 
     Connections {
         target: backend
@@ -69,8 +69,10 @@ ApplicationWindow {
             id: drop
             anchors.fill: parent
             keys: ["text/uri-list"]
+            // Files and folders anywhere on the window go to the end of the
+            // playlist, and the first of them plays straight away.
             onDropped: (event) => {
-                backend.add(event.urls, backend.playlist.count === 0)
+                backend.add(event.urls, true)
                 event.acceptProposedAction()
             }
         }
@@ -100,8 +102,9 @@ ApplicationWindow {
                           : backend.duration <= 0 ? 0
                           : (backend.playing && backend.spectrum.clock >= 0 ? backend.spectrum.clock
                                                                             : backend.position) / backend.duration
-                color: "#e6e6ea"
-                dimColor: "#34343b"
+                // The theme's text colour throughout, quieter by opacity.
+                color: theme.foreground
+                dimColor: Qt.alpha(theme.foreground, 0.16)
                 accent: theme.accent
                 tints: backend.mood
                 live: backend.spectrum.levels
@@ -141,19 +144,6 @@ ApplicationWindow {
                 onReleased: backend.seek(Math.round(preview * backend.duration))
             }
 
-            // Says "let go here" while music is dragged over the window.
-            Rectangle {
-                anchors.centerIn: parent
-                width: 2 * (stage.rest + 14)
-                height: width
-                radius: width / 2
-                color: "transparent"
-                border.width: 2
-                border.color: theme.accent
-                opacity: drop.containsDrag ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
-            }
-
             // Just the icon: the ring is the button's edge.
             AbstractButton {
                 id: playButton
@@ -172,14 +162,11 @@ ApplicationWindow {
                         height: width
                         scale: playButton.pressed ? 0.92 : 1
                         path: backend.playing ? Icons.pause : Icons.play
-                        color: !playButton.enabled ? "#3a3a42"
-                               : playButton.hovered ? theme.accent : "#e6e6ea"
+                        color: !playButton.enabled ? theme.faint
+                               : playButton.hovered ? theme.accent : theme.foreground
                         Behavior on color { ColorAnimation { duration: 120 } }
                     }
                 }
-                ToolTip.visible: hovered && backend.title.length > 0
-                ToolTip.delay: 700
-                ToolTip.text: [backend.title, backend.artist].filter(s => s.length > 0).join(" · ")
             }
         }
 
@@ -188,7 +175,6 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.margins: 12
             // Opened, it takes most of the window, leaving the ring room.
             openHeight: Math.max(closedHeight, Math.min(parent.height - 200, parent.height * 0.62))
             dropping: drop.containsDrag
@@ -222,20 +208,45 @@ ApplicationWindow {
                 TransportButton {
                     size: 28
                     iconPath: Icons.close
-                    tip: qsTr("Dismiss")
                     onClicked: backend.dismissError()
                 }
             }
         }
 
-        Text {
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 12
-            anchors.rightMargin: 16
-            text: qsTr("? for shortcuts")
-            color: "#4a4a52"
-            font.pixelSize: 11
+        // While music is dragged over the window: the whole window takes it.
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.alpha(theme.background, 0.95)
+            border.width: 2
+            border.color: theme.accent
+            opacity: drop.containsDrag ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 140 } }
+
+            Column {
+                anchors.centerIn: parent
+                spacing: 10
+                PathIcon {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 40
+                    height: 40
+                    path: Icons.play
+                    color: theme.accent
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTr("Drop to play")
+                    color: theme.foreground
+                    font.pixelSize: 17
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTr("Added to the end of the playlist")
+                    color: theme.muted
+                    font.pixelSize: 13
+                }
+            }
         }
 
         HelpOverlay {

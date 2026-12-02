@@ -26,15 +26,19 @@ Item {
         anchors.leftMargin: 6
         anchors.rightMargin: 6
         radius: Math.min(4, theme.radius)
-        color: row.selected ? "#25252b" : hover.hovered ? "#1d1d22" : "transparent"
+        color: row.selected ? theme.line : hover.hovered ? theme.hover : "transparent"
     }
 
     HoverHandler { id: hover }
 
+    // One click picks the track and plays it.
     MouseArea {
         anchors.fill: parent
-        onClicked: row.picked()
-        onDoubleClicked: row.activated()
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            row.picked()
+            row.activated()
+        }
     }
 
     RowLayout {
@@ -57,7 +61,7 @@ Item {
                 anchors.centerIn: parent
                 visible: !row.current
                 text: (row.index + 1).toLocaleString(Qt.locale(), 'f', 0)
-                color: "#6d6d75"
+                color: theme.subtle
                 font.pixelSize: 13
                 font.features: { "tnum": 1 }
             }
@@ -69,7 +73,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: row.title
-                color: row.current ? theme.accent : "#e6e6ea"
+                color: row.current ? theme.accent : theme.foreground
                 font.pixelSize: 14
                 font.weight: row.current ? Font.DemiBold : Font.Normal
                 elide: Text.ElideRight
@@ -78,7 +82,7 @@ Item {
                 Layout.fillWidth: true
                 visible: row.artist.length > 0
                 text: row.artist
-                color: "#8a8a92"
+                color: theme.muted
                 font.pixelSize: 12
                 elide: Text.ElideRight
             }
@@ -88,13 +92,12 @@ Item {
             visible: hover.hovered
             size: 28
             iconPath: Icons.close
-            tip: qsTr("Remove from playlist")
             onClicked: backend.removeAt(row.index)
         }
 
         Text {
             text: Icons.clock(row.duration)
-            color: "#8a8a92"
+            color: theme.muted
             font.pixelSize: 13
             font.features: { "tnum": 1 }
         }

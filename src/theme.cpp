@@ -62,15 +62,30 @@ void Theme::refreshRounding() {
 }
 
 QString Theme::readAccent(const QString &path) {
+    return readColor(path, "accent", "#FFD60A");
+}
+
+QString Theme::readColor(const QString &path, const QString &key, const QString &fallback) {
     QFile file(path);
     if (file.open(QIODevice::ReadOnly)) {
-        const QRegularExpression expression(R"re(^\s*accent\s*=\s*["'](#[0-9a-fA-F]{6})["'])re",
-                                            QRegularExpression::MultilineOption);
+        const QRegularExpression expression(
+            QStringLiteral(R"re(^\s*%1\s*=\s*["'](#[0-9a-fA-F]{6})["'])re").arg(QRegularExpression::escape(key)),
+            QRegularExpression::MultilineOption);
         const auto match = expression.match(QString::fromUtf8(file.readAll()));
         if (match.hasMatch())
             return match.captured(1);
     }
-    return "#FFD60A";
+    return fallback;
+}
+
+bool Theme::dark() const {
+    return m_background.lightnessF() < 0.5;
+}
+
+QColor Theme::between(qreal amount) const {
+    return QColor::fromRgbF(m_background.redF() + (m_foreground.redF() - m_background.redF()) * amount,
+                            m_background.greenF() + (m_foreground.greenF() - m_background.greenF()) * amount,
+                            m_background.blueF() + (m_foreground.blueF() - m_background.blueF()) * amount);
 }
 
 // Black or white, whichever reads on the accent (WCAG relative luminance).
@@ -100,9 +115,14 @@ void Theme::reload() {
         if (QFileInfo::exists(path))
             m_watcher.addPath(path);
 
-    const auto accent = readAccent(m_directory + "/theme/colors.toml");
-    if (accent != m_accent) {
+    const QString colors = m_directory + "/theme/colors.toml";
+    const auto accent = readAccent(colors);
+    const QColor background(readColor(colors, "background", "#0e0e10"));
+    const QColor foreground(readColor(colors, "foreground", "#e6e6ea"));
+    if (accent != m_accent || background != m_background || foreground != m_foreground) {
         m_accent = accent;
+        m_background = background;
+        m_foreground = foreground;
         emit changed();
     }
 }

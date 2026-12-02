@@ -23,7 +23,7 @@ constexpr qreal BurstShare = 0.6;
 // How far a full beat pushes the bars past their reach.
 constexpr qreal MaxBody = 1.25;
 // Ticks fade toward their outer ends: solid at the ring, this much at the tip.
-constexpr qreal TipAlpha = 0.3;
+constexpr qreal TipAlpha = 0.55;
 
 QColor faded(QColor color) {
     color.setAlphaF(color.alphaF() * TipAlpha);
@@ -33,8 +33,8 @@ QColor faded(QColor color) {
 // How far the cover's colours are lifted toward color in the ring.
 constexpr qreal TintLift = 0.25;
 
-// How far the oldest played tick has dimmed toward dimColor.
-constexpr qreal AgedDarkening = 0.85;
+// How much the oldest played tick has faded (by opacity, keeping its colour).
+constexpr qreal AgedFade = 0.65;
 }
 
 WaveRing::WaveRing(QQuickItem *parent) : QQuickItem(parent) {
@@ -193,10 +193,11 @@ QVector<WaveRing::Stroke> WaveRing::strokes() const {
         if (fill > 0) {
             // A comet's tail: accent at the playhead, fading back to color.
             const qreal tail = qMax(0.0, 1 + qMin(offset, 0.0) / (span * 1.8));
-            // Accent at the playhead, then color, then darker the longer ago
-            // it played, down to almost dimColor at the start of the track.
+            // Accent at the playhead, then color, then fainter the longer ago
+            // it played, down to a third at the start of the track.
             const qreal ago = qMax(0.0, head - (i + 0.5)) / qMax(head, 1.0);
-            const QColor aged = mix(tintAt(1 - ago), m_dimColor, AgedDarkening * std::pow(ago, 1.2));
+            QColor aged = tintAt(1 - ago);
+            aged.setAlphaF(aged.alphaF() * (1 - AgedFade * std::pow(ago, 1.2)));
             color = mix(m_dimColor, mix(aged, m_accent, std::pow(tail, 1.5)), fill);
         }
 

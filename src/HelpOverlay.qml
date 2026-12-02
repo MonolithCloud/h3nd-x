@@ -6,7 +6,7 @@ import QtQuick.Layouts
 // Every shortcut, shown with ?.
 Rectangle {
     id: overlay
-    color: "#cc0b0b0d"
+    color: Qt.alpha(theme.background, 0.85)
 
     readonly property var shortcuts: [
         ["Space", qsTr("Play or pause")],
@@ -41,8 +41,8 @@ Rectangle {
         width: Math.min(parent.width - 48, grid.implicitWidth + 64)
         height: Math.min(parent.height - 48, content.implicitHeight + 48)
         radius: theme.radius
-        color: "#17171a"
-        border.color: "#2a2a30"
+        color: theme.surface
+        border.color: theme.line
 
         ColumnLayout {
             id: content
@@ -52,7 +52,7 @@ Rectangle {
 
             Text {
                 text: qsTr("Keyboard shortcuts")
-                color: "#e6e6ea"
+                color: theme.foreground
                 font.pixelSize: 18
                 font.weight: Font.DemiBold
             }
@@ -70,7 +70,7 @@ Rectangle {
                         required property int index
                         readonly property var entry: overlay.shortcuts[Math.floor(index / 2)]
                         text: index % 2 === 0 ? entry[0] : entry[1]
-                        color: index % 2 === 0 ? theme.accent : "#c8c8ce"
+                        color: index % 2 === 0 ? theme.accent : theme.foreground
                         font.pixelSize: 13
                         font.weight: index % 2 === 0 ? Font.DemiBold : Font.Normal
                         Layout.fillWidth: index % 2 === 1

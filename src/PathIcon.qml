@@ -5,7 +5,7 @@ import QtQuick.Shapes
 Item {
     id: icon
     property string path
-    property color color: "#e6e6ea"
+    property color color: theme.foreground
     implicitWidth: 24
     implicitHeight: 24
 

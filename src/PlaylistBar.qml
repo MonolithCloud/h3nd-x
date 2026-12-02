@@ -5,9 +5,9 @@ import QtQuick.Layouts
 
 import "Icons.js" as Icons
 
-// A bar along the bottom: add music on the left, what's playing in the
-// middle, and on the right a toggle that grows the bar upward into the
-// whole playlist.
+// A bar across the bottom of the window: previous, next and add music on
+// the left, what's playing in the middle, and on the right a toggle that
+// grows the bar upward into the whole playlist.
 Rectangle {
     id: bar
 
@@ -32,11 +32,18 @@ Rectangle {
 
     height: expanded ? openHeight : closedHeight
     Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    radius: Math.max(6, theme.radius)
-    color: "#141417"
-    border.width: 1
-    border.color: dropping ? theme.accent : "#24242a"
+    color: theme.background
     clip: true
+
+    // A hairline of accent along the top, thicker while music is dragged in.
+    Rectangle {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: bar.dropping ? 2 : 1
+        color: theme.accent
+        z: 1
+    }
 
     onExpandedChanged: if (expanded) select(backend.currentIndex)
     Connections {
@@ -63,7 +70,7 @@ Rectangle {
             spacing: 8
             Text {
                 text: qsTr("Playlist")
-                color: "#e6e6ea"
+                color: theme.foreground
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
             }
@@ -72,16 +79,30 @@ Rectangle {
                 text: backend.playlist.count > 0
                       ? qsTr("%n tracks", "", backend.playlist.count) + " · " + Icons.clock(backend.playlist.totalDuration)
                       : ""
-                color: "#8a8a92"
+                color: theme.muted
                 font.pixelSize: 13
                 elide: Text.ElideRight
             }
-            TransportButton {
-                size: 32
-                iconPath: Icons.clear
+            AbstractButton {
+                id: clearButton
                 enabled: backend.playlist.count > 0
-                tip: qsTr("Clear the playlist (Shift Delete)")
+                hoverEnabled: true
+                focusPolicy: Qt.NoFocus
                 onClicked: backend.clear()
+                implicitHeight: 30
+                implicitWidth: clearLabel.implicitWidth + 20
+                background: Rectangle {
+                    radius: Math.min(4, theme.radius)
+                    color: clearButton.pressed ? theme.line : clearButton.hovered ? theme.hover : "transparent"
+                }
+                contentItem: Text {
+                    id: clearLabel
+                    text: qsTr("Clear all")
+                    color: clearButton.enabled ? theme.muted : theme.faint
+                    font.pixelSize: 13
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
         }
 
@@ -104,7 +125,7 @@ Rectangle {
                 anchors.centerIn: parent
                 visible: backend.playlist.count === 0
                 text: qsTr("Nothing here yet")
-                color: "#6d6d75"
+                color: theme.subtle
                 font.pixelSize: 14
             }
         }
@@ -114,7 +135,7 @@ Rectangle {
             Layout.leftMargin: 12
             Layout.rightMargin: 12
             Layout.preferredHeight: 1
-            color: "#24242a"
+            color: theme.line
         }
     }
 
@@ -130,10 +151,22 @@ Rectangle {
         spacing: 6
 
         TransportButton {
+            size: 36
+            iconPath: Icons.previous
+            enabled: backend.playlist.count > 0
+            onClicked: backend.previous()
+        }
+        TransportButton {
+            size: 36
+            iconPath: Icons.next
+            enabled: backend.playlist.count > 0
+            onClicked: backend.next()
+        }
+
+        TransportButton {
             id: addButton
             size: 36
             iconPath: Icons.folder
-            tip: qsTr("Add music")
             onClicked: addMenu.open()
 
             Menu {
@@ -150,53 +183,61 @@ Rectangle {
             }
         }
 
-        // What's playing; clicking it opens or closes the list too.
-        Item {
+        // What's playing and the chevron, as one button that opens or
+        // closes the playlist.
+        AbstractButton {
+            id: toggleButton
             Layout.fillWidth: true
-            Layout.fillHeight: true
-
-            MouseArea {
-                anchors.fill: parent
-                enabled: backend.playlist.count > 0
-                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: bar.toggle()
-            }
-
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
-                spacing: 8
-                Text {
-                    id: titleText
-                    width: Math.min(implicitWidth, parent.width)
-                    text: backend.title.length > 0 ? backend.title
-                          : backend.playlist.count > 0 ? qsTr("Press Space to play")
-                          : qsTr("Drop music here, or press O or F")
-                    color: backend.title.length > 0 ? "#e6e6ea" : "#8a8a92"
-                    font.pixelSize: 14
-                    font.weight: backend.title.length > 0 ? Font.Medium : Font.Normal
-                    elide: Text.ElideRight
-                }
-                Text {
-                    width: Math.max(0, parent.width - titleText.width - parent.spacing)
-                    visible: backend.artist.length > 0 && width > 20
-                    text: backend.artist
-                    color: "#8a8a92"
-                    font.pixelSize: 14
-                    elide: Text.ElideRight
-                }
-            }
-        }
-
-        TransportButton {
-            size: 36
-            iconPath: Icons.expand
+            Layout.preferredHeight: 38
             enabled: backend.playlist.count > 0 || bar.expanded
-            tip: bar.expanded ? qsTr("Hide the playlist (L)") : qsTr("Show the playlist (L)")
+            hoverEnabled: true
+            focusPolicy: Qt.NoFocus
             onClicked: bar.toggle()
-            // Points up to open, down to close.
-            rotation: bar.expanded ? 180 : 0
-            Behavior on rotation { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+
+            background: Rectangle {
+                radius: Math.min(4, theme.radius)
+                color: toggleButton.pressed ? theme.line : toggleButton.hovered ? theme.hover : "transparent"
+            }
+
+            contentItem: RowLayout {
+                spacing: 8
+
+                Row {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 8
+                    spacing: 8
+                    Text {
+                        id: titleText
+                        width: Math.min(implicitWidth, parent.width)
+                        text: backend.title.length > 0 ? backend.title
+                              : backend.playlist.count > 0 ? qsTr("Press Space to play")
+                              : qsTr("Drop music here, or press O or F")
+                        color: backend.title.length > 0 ? theme.foreground : theme.muted
+                        font.pixelSize: 14
+                        font.weight: backend.title.length > 0 ? Font.Medium : Font.Normal
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        width: Math.max(0, parent.width - titleText.width - parent.spacing)
+                        visible: backend.artist.length > 0 && width > 20
+                        text: backend.artist
+                        color: theme.muted
+                        font.pixelSize: 14
+                        elide: Text.ElideRight
+                    }
+                }
+
+                PathIcon {
+                    Layout.rightMargin: 8
+                    width: 20
+                    height: 20
+                    path: Icons.expand
+                    color: toggleButton.enabled ? theme.foreground : theme.faint
+                    // Points up to open, down to close.
+                    rotation: bar.expanded ? 180 : 0
+                    Behavior on rotation { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+                }
+            }
         }
     }
 }

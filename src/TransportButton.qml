@@ -8,7 +8,6 @@ AbstractButton {
     property bool active: false
     property bool round: false
     property int size: 40
-    property string tip
 
     implicitWidth: size
     implicitHeight: size
@@ -18,7 +17,7 @@ AbstractButton {
 
     background: Rectangle {
         radius: button.round ? width / 2 : Math.min(4, theme.radius)
-        color: button.pressed ? "#2c2c33" : button.hovered ? "#222228" : "transparent"
+        color: button.pressed ? theme.line : button.hovered ? theme.hover : "transparent"
     }
 
     contentItem: Item {
@@ -27,11 +26,8 @@ AbstractButton {
             width: Math.round(button.size * 0.55)
             height: width
             path: button.iconPath
-            color: button.active ? theme.accent : button.enabled ? "#e6e6ea" : "#55555c"
+            color: button.active ? theme.accent : button.enabled ? theme.foreground : theme.faint
         }
     }
 
-    ToolTip.visible: hovered && tip.length > 0
-    ToolTip.delay: 700
-    ToolTip.text: tip
 }
