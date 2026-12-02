@@ -22,6 +22,11 @@ Rectangle {
     function toggle() {
         expanded = !expanded
     }
+    // Plays a track from the list, which then gets out of the way.
+    function play(index) {
+        backend.playIndex(index)
+        expanded = false
+    }
     // Moves the selection, keeping it in view.
     function select(index) {
         if (backend.playlist.count === 0)
@@ -32,8 +37,19 @@ Rectangle {
 
     height: expanded ? openHeight : closedHeight
     Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-    color: theme.background
+    // Closed, the bar is part of the player; opened, it's a darker sheet the
+    // player shows faintly through.
+    color: expanded ? Qt.alpha(theme.sunken, 0.88) : theme.background
+    Behavior on color { ColorAnimation { duration: 260; easing.type: Easing.OutCubic } }
     clip: true
+
+    // Opened over the player: clicks and scrolls on empty parts of the
+    // sheet stop here rather than seeking the ring underneath.
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onWheel: (wheel) => wheel.accepted = true
+    }
 
     // A hairline of accent along the top, thicker while music is dragged in.
     Rectangle {
@@ -118,7 +134,7 @@ Rectangle {
             ScrollBar.vertical: ScrollBar {}
             delegate: TrackRow {
                 onPicked: list.currentIndex = index
-                onActivated: backend.playIndex(index)
+                onActivated: bar.play(index)
             }
 
             Text {
@@ -166,7 +182,7 @@ Rectangle {
         TransportButton {
             id: addButton
             size: 36
-            iconPath: Icons.folder
+            iconPath: Icons.add
             onClicked: addMenu.open()
 
             Menu {

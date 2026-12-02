@@ -37,7 +37,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: bar.expanded; onActivated: bar.select(bar.list.currentIndex + 1) }
     Shortcut { sequence: "Home"; context: Qt.ApplicationShortcut; enabled: bar.expanded; onActivated: bar.select(0) }
     Shortcut { sequence: "End"; context: Qt.ApplicationShortcut; enabled: bar.expanded; onActivated: bar.select(backend.playlist.count - 1) }
-    Shortcut { sequences: ["Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: bar.expanded; onActivated: backend.playIndex(bar.list.currentIndex) }
+    Shortcut { sequences: ["Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: bar.expanded; onActivated: bar.play(bar.list.currentIndex) }
     Shortcut { sequences: ["Delete", "Backspace"]; context: Qt.ApplicationShortcut; enabled: bar.expanded; onActivated: backend.removeAt(bar.list.currentIndex) }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; onActivated: backend.togglePlay() }
@@ -78,12 +78,14 @@ ApplicationWindow {
         }
 
         // Just the button, with the music bending a ring around it.
+        // The player keeps its place; the opened playlist slides over it.
         Item {
             id: stage
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
-            anchors.bottom: bar.top
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: bar.closedHeight
             readonly property real side: Math.min(width, height)
             readonly property real buttonSize: Math.max(72, Math.min(150, side * 0.26))
             readonly property real rest: buttonSize / 2 + 18
@@ -175,8 +177,9 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            // Opened, it takes most of the window, leaving the ring room.
-            openHeight: Math.max(closedHeight, Math.min(parent.height - 200, parent.height * 0.62))
+            // Opened, it lies over most of the window, leaving the top of
+            // the ring in view.
+            openHeight: Math.max(closedHeight + 120, Math.min(parent.height - 80, parent.height * 0.75))
             dropping: drop.containsDrag
         }
 

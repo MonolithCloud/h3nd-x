@@ -261,6 +261,7 @@ private slots:
         QCOMPARE(theme.background(), QColor("#282828"));
         QCOMPARE(theme.foreground(), QColor("#d4be98"));
         QVERIFY(theme.dark());
+        QCOMPARE(theme.sunken(), QColor("#1e1e1e"));   // the theme's own dark_background
         // Shades run from the background to the foreground, in order.
         const QList<QColor> shades{theme.background(), theme.surface(), theme.hover(), theme.line(),
                                    theme.faint(), theme.hint(), theme.subtle(), theme.muted(), theme.foreground()};
@@ -270,6 +271,8 @@ private slots:
         // A light theme reads as light, and a theme without colours keeps Hay's own.
         write(dir.path() + "/theme/colors.toml", "background = \"#fbf1c7\"\nforeground = \"#3c3836\"\n");
         QTRY_VERIFY(!theme.dark());
+        // Without a dark_background, a darker shade of the background.
+        QVERIFY(theme.sunken().lightnessF() < theme.background().lightnessF());
         QTemporaryDir empty;
         Theme fallback(empty.path());
         QCOMPARE(fallback.background(), QColor("#0e0e10"));

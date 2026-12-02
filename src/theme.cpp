@@ -119,10 +119,16 @@ void Theme::reload() {
     const auto accent = readAccent(colors);
     const QColor background(readColor(colors, "background", "#0e0e10"));
     const QColor foreground(readColor(colors, "foreground", "#e6e6ea"));
-    if (accent != m_accent || background != m_background || foreground != m_foreground) {
+    // The theme's own darker background where it has one; otherwise the
+    // background, a quarter of the way to black.
+    const QColor sunken(readColor(colors, "dark_background",
+                                  QColor::fromRgbF(background.redF() * 0.75, background.greenF() * 0.75,
+                                                   background.blueF() * 0.75).name()));
+    if (accent != m_accent || background != m_background || foreground != m_foreground || sunken != m_sunken) {
         m_accent = accent;
         m_background = background;
         m_foreground = foreground;
+        m_sunken = sunken;
         emit changed();
     }
 }

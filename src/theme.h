@@ -17,6 +17,7 @@ class Theme : public QObject {
     Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
     Q_PROPERTY(bool dark READ dark NOTIFY changed)
     Q_PROPERTY(QColor surface READ surface NOTIFY changed)     // panels: a touch off the background
+    Q_PROPERTY(QColor sunken READ sunken NOTIFY changed)       // layers over content: darker
     Q_PROPERTY(QColor hover READ hover NOTIFY changed)         // under the pointer
     Q_PROPERTY(QColor line READ line NOTIFY changed)           // borders, separators, selection
     Q_PROPERTY(QColor faint READ faint NOTIFY changed)         // unplayed ticks, disabled icons
@@ -35,6 +36,7 @@ public:
     QColor foreground() const { return m_foreground; }
     bool dark() const;
     QColor surface() const { return between(0.04); }
+    QColor sunken() const { return m_sunken; }
     QColor hover() const { return between(0.07); }
     QColor line() const { return between(0.12); }
     QColor faint() const { return between(0.18); }
@@ -59,6 +61,7 @@ private:
     QString m_accent = "#FFD60A";
     QColor m_background = QColor("#0e0e10");
     QColor m_foreground = QColor("#e6e6ea");
+    QColor m_sunken = QColor("#08080a");
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QString m_hyprctl;
