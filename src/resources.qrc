@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="TrackRow.qml">TrackRow.qml</file>
+        <file alias="PlaylistBar.qml">PlaylistBar.qml</file>
         <file alias="TransportButton.qml">TransportButton.qml</file>
         <file alias="PathIcon.qml">PathIcon.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>

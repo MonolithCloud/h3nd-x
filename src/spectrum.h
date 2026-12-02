@@ -1,0 +1,95 @@
+#pragma once
+
+#include <QElapsedTimer>
+#include <QList>
+#include <QObject>
+#include <QTimer>
+#include <QVector>
+#include <complex>
+
+#include "rhythm.h"
+
+class QAudioBuffer;
+
+// Spots beats: a sudden rise in the low and mid bands (kick, snare) that
+// stands out from how the music has been moving for the last second.
+class BeatDetector {
+public:
+    // The bands it listens to, from the bottom: up to about 400 Hz.
+    static constexpr int Listened = 18;
+    // Beats closer than this are one beat (that's 300 beats a minute).
+    static constexpr qint64 Refractory = 200;
+
+    // One frame of bands, at a time in milliseconds; returns how strong a
+    // beat starts here, 0 for none and up to 1.
+    qreal feed(const QVector<qreal> &bands, qint64 ms);
+    void reset();
+
+private:
+    QVector<qreal> m_previous;
+    QVector<qreal> m_history;
+    qint64 m_lastBeat = -1000000;
+};
+
+// Listens to the audio as it plays and turns it into a handful of smoothed
+// frequency bands, low to high, each between 0 and 1, for the wave ring.
+class Spectrum : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QList<qreal> levels READ levels NOTIFY levelsChanged)
+    // Jumps toward 1 on every beat and eases back to 0 between them: on the
+    // track's beat grid when it has one (the first beat of a bar hardest),
+    // otherwise on beats heard as they come.
+    Q_PROPERTY(qreal beat READ beat NOTIFY levelsChanged)
+    // Where playback is, in ms, smoothly between the player's own reports;
+    // -1 until it has reported.
+    Q_PROPERTY(qreal clock READ clock NOTIFY levelsChanged)
+
+public:
+    static constexpr int Bands = 48;
+    static constexpr int WindowSize = 2048;
+
+    explicit Spectrum(QObject *parent = nullptr);
+
+    QList<qreal> levels() const { return m_levels; }
+    qreal beat() const { return m_pulse; }
+    qreal clock() const;
+
+    void push(const QAudioBuffer &buffer);
+    // Mono samples in -1..1; exposed for tests.
+    void push(const float *samples, int count, int sampleRate);
+    void setPlaying(bool playing);
+    // Drops what was heard, so a seek doesn't show the old spot.
+    void reset();
+    // The current track's beat grid (invalid for none), and where playback is.
+    void setRhythm(const Rhythm &rhythm);
+    void syncPosition(qint64 ms);
+    // The pulse a beat grid gives at a moment in the track; exposed for tests.
+    static qreal pulseAt(const Rhythm &rhythm, qreal ms);
+
+    // The bands of one window of mono samples, without smoothing.
+    static QVector<qreal> analyze(const QVector<float> &window, int sampleRate);
+
+signals:
+    void levelsChanged();
+
+private:
+    void tick();
+
+    QVector<float> m_samples;   // the most recent audio, oldest first
+    qint64 m_arrived = 0;       // samples received so far
+    qint64 m_latestStart = 0;   // index of the first sample of the latest buffer
+    QElapsedTimer m_sinceLatest;
+    int m_sampleRate = 48000;
+    bool m_playing = false;
+    bool m_fresh = false;
+
+    QVector<qreal> m_target;
+    BeatDetector m_beats;
+    QElapsedTimer m_clock;
+    qreal m_pulse = 0;
+    Rhythm m_rhythm;
+    qreal m_position = 0;
+    QElapsedTimer m_sincePosition;
+    QList<qreal> m_levels;
+    QTimer m_timer;
+};

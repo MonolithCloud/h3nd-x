@@ -33,8 +33,19 @@ Backend::Backend(const QString &stateDirectory, const QString &cacheDirectory, F
       m_cacheDirectory(cacheDirectory),
       m_ffmpeg(ffmpeg.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("ffmpeg")) : ffmpeg),
       m_picker(picker),
-      m_playlist(ffprobe) {
+      m_playlist(ffprobe),
+      m_waveform(cacheDirectory, m_ffmpeg) {
     m_player.setAudioOutput(&m_audio);
+    // A copy of the audio as it plays, for the wave ring; playback doesn't wait on it.
+    m_player.setAudioBufferOutput(&m_tap);
+    connect(&m_tap, &QAudioBufferOutput::audioBufferReceived, &m_spectrum,
+            qOverload<const QAudioBuffer &>(&Spectrum::push));
+    connect(&m_player, &QMediaPlayer::playbackStateChanged, &m_spectrum,
+            [this] { m_spectrum.setPlaying(playing()); });
+    // The pulse follows the track's beat grid, from where playback is.
+    connect(&m_player, &QMediaPlayer::positionChanged, &m_spectrum, &Spectrum::syncPosition);
+    connect(&m_waveform, &Waveform::rhythmChanged, &m_spectrum,
+            [this] { m_spectrum.setRhythm(m_waveform.rhythm()); });
 
     connect(&m_player, &QMediaPlayer::playbackStateChanged, this, &Backend::playingChanged);
     connect(&m_player, &QMediaPlayer::positionChanged, this, &Backend::positionChanged);
@@ -283,6 +294,7 @@ void Backend::seek(qint64 position) {
         m_pendingPosition = 0;
         m_player.setPosition(position);
     }
+    m_spectrum.reset();
     emit seeked(position);
 }
 
@@ -453,6 +465,8 @@ void Backend::dismissError() {
 // modification time, so a changed file gets its new cover.
 void Backend::requestCover() {
     const Track track = m_playlist.at(m_current);
+    // The track's shape comes from the same file, so it's asked for here too.
+    m_waveform.request(track.url);
     if (!track.url.isLocalFile()) {
         m_coverKey.clear();
         setCover({});
@@ -505,7 +519,61 @@ void Backend::setCover(const QUrl &cover) {
     if (cover == m_cover)
         return;
     m_cover = cover;
+    m_mood.clear();
+    if (cover.isLocalFile()) {
+        for (const QColor &color : moodOf(QImage(cover.toLocalFile())))
+            m_mood.append(color);
+    }
     emit coverChanged();
+}
+
+QList<QColor> Backend::moodOf(const QImage &image) {
+    if (image.isNull())
+        return {};
+    // A thumbnail is plenty to see what colours there are.
+    const QImage small = image.scaled(32, 32, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                             .convertToFormat(QImage::Format_RGB32);
+    // Sorted into twelve hues, each pixel counting as much as it's vivid.
+    struct Bucket {
+        double r = 0, g = 0, b = 0, weight = 0;
+    };
+    Bucket buckets[12];
+    double total = 0;
+    for (int y = 0; y < small.height(); ++y) {
+        for (int x = 0; x < small.width(); ++x) {
+            const QColor pixel = small.pixelColor(x, y);
+            const qreal saturation = pixel.hsvSaturationF(), value = pixel.valueF();
+            if (pixel.hsvHue() < 0 || saturation < 0.2 || value < 0.15)
+                continue;
+            const double weight = saturation * value;
+            Bucket &bucket = buckets[pixel.hsvHue() / 30];
+            bucket.r += pixel.redF() * weight;
+            bucket.g += pixel.greenF() * weight;
+            bucket.b += pixel.blueF() * weight;
+            bucket.weight += weight;
+            total += weight;
+        }
+    }
+    if (total <= 0)
+        return {};
+
+    QList<const Bucket *> order;
+    for (const Bucket &bucket : buckets)
+        order.append(&bucket);
+    std::sort(order.begin(), order.end(), [](const Bucket *a, const Bucket *b) { return a->weight > b->weight; });
+
+    QList<QColor> colors;
+    for (const Bucket *bucket : order) {
+        // Only hues that really are in the picture, not a stray pixel.
+        if (colors.size() == 3 || bucket->weight < total * 0.08)
+            break;
+        QColor color = QColor::fromRgbF(bucket->r / bucket->weight, bucket->g / bucket->weight,
+                                        bucket->b / bucket->weight);
+        // Even brightness, and colourful but not garish, so they glow alike.
+        color.setHsvF(color.hsvHueF(), qBound(0.45, color.hsvSaturationF(), 0.85), 0.8);
+        colors.append(color);
+    }
+    return colors;
 }
 
 void Backend::scheduleSave() {

@@ -7,8 +7,11 @@
 #include "backend.h"
 #include "filepicker.h"
 #include "playlist.h"
+#include "rhythm.h"
+#include "spectrum.h"
 #include "theme.h"
 #include "translator.h"
+#include "waveform.h"
 
 namespace {
 class FakePicker : public FilePicker {
@@ -275,7 +278,273 @@ private slots:
         }
     }
 
+    void spectrumFindsAToneInItsBand()
+    {
+        const int rate = 48000;
+        QVector<float> tone(Spectrum::WindowSize);
+        for (int i = 0; i < tone.size(); ++i)
+            tone[i] = 0.5f * std::sin(2 * M_PI * 1000 * i / rate);
+        const QVector<qreal> bands = Spectrum::analyze(tone, rate);
+        QCOMPARE(bands.size(), Spectrum::Bands);
+
+        const int loudest = int(std::max_element(bands.begin(), bands.end()) - bands.begin());
+        QVERIFY(bands[loudest] > 0.9);
+        // Bands are log-spaced from 45 Hz to 15 kHz.
+        const int expected = int(Spectrum::Bands * std::log(1000.0 / 45) / std::log(15000.0 / 45));
+        QVERIFY2(qAbs(loudest - expected) <= 1, qPrintable(QString::number(loudest)));
+        QCOMPARE(bands.first(), 0.0);
+        QCOMPARE(bands.last(), 0.0);
+    }
+
+    void spectrumIsFlatInSilence()
+    {
+        const QVector<qreal> bands = Spectrum::analyze(QVector<float>(Spectrum::WindowSize, 0.0f), 48000);
+        for (qreal band : bands)
+            QCOMPARE(band, 0.0);
+    }
+
+    void spectrumSettlesWhenPaused()
+    {
+        Spectrum spectrum;
+        QVector<float> noise(Spectrum::WindowSize * 2);
+        for (int i = 0; i < noise.size(); ++i)
+            noise[i] = (i * 7919 % 2003) / 1001.5f - 1;
+        spectrum.setPlaying(true);
+        spectrum.push(noise.constData(), noise.size(), 48000);
+        const auto peak = [&] {
+            const QList<qreal> levels = spectrum.levels();
+            return *std::max_element(levels.begin(), levels.end());
+        };
+        QTRY_VERIFY(peak() > 0.1);
+
+        spectrum.setPlaying(false);
+        QTRY_COMPARE_WITH_TIMEOUT(peak(), 0.0, 5000);
+    }
+
+    void waveformFollowsTheTracksLoudness()
+    {
+        // A quiet first half, a loud second half, and silence at the very end.
+        QVector<float> loudness;
+        for (int i = 0; i < 100; ++i)
+            loudness.append(i < 50 ? 0.05f : 0.5f);
+        loudness.append(0.0f);
+        const QList<qreal> levels = Waveform::summarize(loudness, 20);
+        QCOMPARE(levels.size(), 20);
+        QCOMPARE(*std::max_element(levels.begin(), levels.end()), 1.0);
+        // The track's own quiet is the bottom of the scale, its loud the top.
+        QCOMPARE(levels.first(), 0.0);
+        QCOMPARE(levels[15], 1.0);
+    }
+
+    void waveformStretchesShortTracks()
+    {
+        const QList<qreal> levels = Waveform::summarize({0.1f, 0.2f, 0.4f}, 9);
+        QCOMPARE(levels.size(), 9);
+        QVERIFY(levels[0] < levels[4] && levels[4] < levels[8]);
+        QCOMPARE(levels[8], 1.0);
+        QVERIFY(Waveform::summarize({}, 9).isEmpty());
+        // Steady loudness is a steady ring, not noise blown up to full range.
+        const QList<qreal> flat = Waveform::summarize({0.30f, 0.31f, 0.30f, 0.29f}, 4);
+        for (qreal level : flat)
+            QVERIFY(level > 0.8);
+    }
+
+    void waveformIsEmptyWithoutFfmpeg()
+    {
+        QTemporaryDir dir;
+        touch(dir.filePath("a.mp3"));
+        Waveform waveform(dir.filePath("cache"), kNoTool);
+        waveform.request(QUrl::fromLocalFile(dir.filePath("a.mp3")));
+        QTest::qWait(200);
+        QVERIFY(waveform.levels().isEmpty());
+        QVERIFY(!QFileInfo::exists(dir.filePath("cache/waves")));
+    }
+
+    void beatsAreSuddenRisesInTheLowEnd()
+    {
+        BeatDetector detector;
+        QVector<qreal> bands(Spectrum::Bands, 0.3);
+        qint64 ms = 0;
+        int beats = 0;
+        // Steady music with a little wobble: no beats.
+        for (int frame = 0; frame < 120; ++frame, ms += 16) {
+            for (int i = 0; i < bands.size(); ++i)
+                bands[i] = 0.3 + 0.02 * ((frame * 7 + i * 3) % 5) / 4.0;
+            beats += detector.feed(bands, ms) > 0;
+        }
+        QCOMPARE(beats, 0);
+
+        // A kick every half second: the low end jumps, then falls back.
+        for (int frame = 0; frame < 300; ++frame, ms += 16) {
+            const bool kick = frame % 31 == 0;
+            for (int i = 0; i < bands.size(); ++i)
+                bands[i] = (kick && i < 12 ? 0.9 : 0.3) + 0.02 * ((frame * 7 + i * 3) % 5) / 4.0;
+            const qreal strength = detector.feed(bands, ms);
+            if (strength > 0) {
+                QVERIFY2(kick, qPrintable(QString("beat without a kick at frame %1").arg(frame)));
+                QVERIFY(strength >= 0.7 && strength <= 1);
+                ++beats;
+            }
+        }
+        QCOMPARE(beats, 10);
+    }
+
+    void beatsAreNeverCloserThanTheRefractoryTime()
+    {
+        BeatDetector detector;
+        QVector<qreal> bands(Spectrum::Bands, 0.2);
+        for (int frame = 0; frame < 60; ++frame)
+            detector.feed(bands, frame * 16);
+        // Hits every 4 frames (64 ms) only count every 200 ms.
+        int beats = 0;
+        for (int frame = 60; frame < 60 + 125; ++frame) {
+            bands.fill(frame % 4 == 0 ? 0.9 : 0.2);
+            beats += detector.feed(bands, frame * 16) > 0;
+        }
+        QVERIFY2(beats >= 7 && beats <= 10, qPrintable(QString::number(beats)));
+    }
+
+    void rhythmFindsTheBeatsAndTheOne()
+    {
+        // 120 BPM from 0.31 s: a snare-ish click on every beat, and a kick on
+        // every fourth from the third, which makes that one the downbeat.
+        QVector<qreal> truth;
+        for (qreal t = 0.31; t < 60; t += 0.5)
+            truth.append(t);
+        const QVector<float> audio = drums(truth, 2, 60);
+        const Rhythm rhythm = Rhythm::track(Rhythm::onsets(audio, Rate));
+        QVERIFY(rhythm.isValid());
+        QVERIFY2(qAbs(rhythm.bpm - 120) < 1.5, qPrintable(QString::number(rhythm.bpm)));
+        QVERIFY2(matched(rhythm.beats, truth) > 0.95, qPrintable(QString::number(matched(rhythm.beats, truth))));
+        // The detected beat that's a kick is a downbeat.
+        const qreal one = rhythm.beats[rhythm.downbeat] / 1000;
+        const int nearest = int(std::lround((one - 0.31) / 0.5));
+        QCOMPARE(nearest % 4, 2);
+    }
+
+    void rhythmFollowsATempoThatDrifts()
+    {
+        // From 120 to 126 BPM over two minutes: a single fixed tempo would be
+        // beats off by the end.
+        QVector<qreal> truth;
+        for (qreal t = 0.2; t < 120;)  {
+            truth.append(t);
+            t += 60 / (120 + 6 * t / 120);
+        }
+        const QVector<float> audio = drums(truth, 0, 120);
+        const Rhythm rhythm = Rhythm::track(Rhythm::onsets(audio, Rate));
+        QVERIFY(rhythm.isValid());
+        QVERIFY2(matched(rhythm.beats, truth) > 0.95, qPrintable(QString::number(matched(rhythm.beats, truth))));
+    }
+
+    void rhythmIsNoneWithoutASteadyBeat()
+    {
+        QVector<float> noise(Rate * 60);
+        quint32 seed = 1;
+        for (float &sample : noise) {
+            seed = seed * 1664525u + 1013904223u;
+            sample = ((seed >> 8) / 16777216.0f - 0.5f) * 0.3f;
+        }
+        QVERIFY(!Rhythm::track(Rhythm::onsets(noise, Rate)).isValid());
+        QVERIFY(!Rhythm::track(Rhythm::onsets(QVector<float>(Rate * 2, 0.0f), Rate)).isValid());
+    }
+
+    void tempoReadsTheBeatLength()
+    {
+        QVector<float> onsets(100 * 30, 0.0f);
+        for (qreal frame = 5; frame < onsets.size(); frame += 46.875)   // 128 BPM
+            onsets[qRound(frame)] = 1;
+        QVERIFY2(qAbs(Rhythm::tempo(onsets) - 46.875) < 0.3, qPrintable(QString::number(Rhythm::tempo(onsets))));
+    }
+
+    void pulseHitsHardestOnTheOne()
+    {
+        Rhythm rhythm;
+        for (int k = 0; k < 16; ++k)
+            rhythm.beats.append(100 + k * 500);
+        rhythm.bpm = 120;
+        rhythm.downbeat = 1;       // bars start at 600 ms, 2600 ms, ...
+        QCOMPARE(Spectrum::pulseAt(rhythm, 600), 1.0);
+        QCOMPARE(Spectrum::pulseAt(rhythm, 2600), 1.0);
+        QCOMPARE(Spectrum::pulseAt(rhythm, 1100), 0.6);
+        QCOMPARE(Spectrum::pulseAt(rhythm, 100), 0.6);
+        QVERIFY(Spectrum::pulseAt(rhythm, 600 + 250) < 0.1);
+        // Before the first beat, and without any, nothing.
+        QCOMPARE(Spectrum::pulseAt(rhythm, 50), 0.0);
+        QCOMPARE(Spectrum::pulseAt(Rhythm(), 600), 0.0);
+        // Beats needn't be evenly spaced: halfway is halfway (a downbeat here).
+        rhythm.beats[5] = 2700;   // 2600 → 2700 → 3100
+        QCOMPARE(Spectrum::pulseAt(rhythm, 2900), std::exp(-3.0));
+    }
+
+    void moodIsTheCoversStrongestColours()
+    {
+        // Mostly red, some blue, a sliver of green, on grey.
+        QImage cover(100, 100, QImage::Format_RGB32);
+        cover.fill(QColor(128, 128, 128));
+        for (int y = 0; y < 100; ++y) {
+            for (int x = 0; x < 100; ++x) {
+                if (x < 50)
+                    cover.setPixelColor(x, y, QColor(220, 30, 40));
+                else if (x < 80)
+                    cover.setPixelColor(x, y, QColor(30, 60, 200));
+                else if (x < 82)
+                    cover.setPixelColor(x, y, QColor(30, 200, 60));
+            }
+        }
+        const QList<QColor> mood = Backend::moodOf(cover);
+        QCOMPARE(mood.size(), 2);
+        QVERIFY(mood[0].hsvHue() < 15 || mood[0].hsvHue() > 345);   // red first
+        QVERIFY(qAbs(mood[1].hsvHue() - 230) < 15);                    // then blue
+        QCOMPARE(mood[0].valueF(), mood[1].valueF());
+
+        QImage grey(10, 10, QImage::Format_RGB32);
+        grey.fill(QColor(90, 90, 90));
+        QVERIFY(Backend::moodOf(grey).isEmpty());
+        QVERIFY(Backend::moodOf(QImage()).isEmpty());
+    }
+
 private:
+    static constexpr int Rate = 8000;
+
+    // A click on every beat time (seconds), with a low kick on every fourth
+    // from kickFrom, over a soft hum.
+    static QVector<float> drums(const QVector<qreal> &beats, int kickFrom, int seconds)
+    {
+        QVector<float> audio(Rate * seconds);
+        for (int i = 0; i < audio.size(); ++i)
+            audio[i] = 0.02f * std::sin(2 * M_PI * 220 * i / Rate);
+        quint32 seed = 7;
+        for (int k = 0; k < beats.size(); ++k) {
+            const int start = int(beats[k] * Rate);
+            const bool kick = k % 4 == kickFrom;
+            for (int i = 0; i < Rate / 8 && start + i < audio.size(); ++i) {
+                seed = seed * 1664525u + 1013904223u;
+                const float noise = (seed >> 8) / 16777216.0f - 0.5f;
+                float sample = 0.4f * noise * std::exp(-i * 40.0f / Rate);
+                if (kick)
+                    sample += 0.8f * std::sin(2 * M_PI * 60 * i / Rate) * std::exp(-i * 12.0f / Rate);
+                audio[start + i] += sample;
+            }
+        }
+        return audio;
+    }
+
+    // The share of true beats (seconds) a detected beat (ms) lands within 40 ms of.
+    static qreal matched(const QVector<qreal> &detected, const QVector<qreal> &truth)
+    {
+        int hits = 0;
+        for (const qreal t : truth) {
+            for (const qreal ms : detected) {
+                if (qAbs(ms - t * 1000) <= 40) {
+                    ++hits;
+                    break;
+                }
+            }
+        }
+        return qreal(hits) / truth.size();
+    }
+
     static void touch(const QString &path) { write(path, "x"); }
 
     static void write(const QString &path, const QByteArray &contents)

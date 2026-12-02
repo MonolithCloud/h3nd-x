@@ -5,6 +5,7 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QtQml/qqml.h>
 #include <QQuickStyle>
 #include <QStandardPaths>
 #include <QUrl>
@@ -14,6 +15,7 @@
 #include "portalfilepicker.h"
 #include "theme.h"
 #include "translator.h"
+#include "wavering.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -45,6 +47,8 @@ int main(int argc, char *argv[]) {
         arguments.append(QUrl::fromUserInput(argument, QDir::currentPath(), QUrl::AssumeLocalFile));
     if (!arguments.isEmpty())
         backend.add(arguments, true);
+
+    qmlRegisterType<WaveRing>("Hay", 1, 0, "WaveRing");
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

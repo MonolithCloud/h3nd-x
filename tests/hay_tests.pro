@@ -5,5 +5,5 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/backend.h ../src/filepicker.h ../src/playlist.h ../src/theme.h ../src/translator.h
-SOURCES += hay_tests.cpp ../src/backend.cpp ../src/playlist.cpp ../src/theme.cpp ../src/translator.cpp
+HEADERS += ../src/backend.h ../src/fft.h ../src/filepicker.h ../src/playlist.h ../src/rhythm.h ../src/spectrum.h ../src/theme.h ../src/translator.h ../src/waveform.h
+SOURCES += hay_tests.cpp ../src/backend.cpp ../src/playlist.cpp ../src/rhythm.cpp ../src/spectrum.cpp ../src/theme.cpp ../src/translator.cpp ../src/waveform.cpp

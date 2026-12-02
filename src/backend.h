@@ -1,5 +1,9 @@
 #pragma once
 
+#include <QAudioBufferOutput>
+#include <QColor>
+#include <QImage>
+#include <QVariantList>
 #include <QAudioOutput>
 #include <QMediaPlayer>
 #include <QObject>
@@ -9,6 +13,8 @@
 #include <QVector>
 
 #include "playlist.h"
+#include "spectrum.h"
+#include "waveform.h"
 
 class FilePicker;
 
@@ -17,11 +23,15 @@ class FilePicker;
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(Playlist *playlist READ playlist CONSTANT)
+    Q_PROPERTY(Spectrum *spectrum READ spectrum CONSTANT)
+    Q_PROPERTY(Waveform *waveform READ waveform CONSTANT)
     Q_PROPERTY(int currentIndex READ currentIndex NOTIFY currentChanged)
     Q_PROPERTY(QString title READ title NOTIFY currentChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY currentChanged)
     Q_PROPERTY(QString album READ album NOTIFY currentChanged)
     Q_PROPERTY(QUrl coverUrl READ coverUrl NOTIFY coverChanged)
+    // The cover's strongest colours, for the background; empty without one.
+    Q_PROPERTY(QVariantList mood READ mood NOTIFY coverChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
@@ -44,11 +54,14 @@ public:
     ~Backend() override;
 
     Playlist *playlist() { return &m_playlist; }
+    Spectrum *spectrum() { return &m_spectrum; }
+    Waveform *waveform() { return &m_waveform; }
     int currentIndex() const { return m_current; }
     QString title() const;
     QString artist() const;
     QString album() const;
     QUrl coverUrl() const { return m_cover; }
+    QVariantList mood() const { return m_mood; }
     bool playing() const;
     qint64 position() const;
     qint64 duration() const;
@@ -86,6 +99,10 @@ public:
     Q_INVOKABLE void redo();
     Q_INVOKABLE void dismissError();
     Q_INVOKABLE void raise() { emit raiseRequested(); }
+
+    // Up to three colours that stand out in an image, evened out in
+    // brightness; none for a grey one. Exposed for tests.
+    static QList<QColor> moodOf(const QImage &image);
 
     // The order next() walks, shuffled or not; exposed for tests.
     QVector<int> order() const { return m_order; }
@@ -128,6 +145,9 @@ private:
     QString m_ffmpeg;
     FilePicker *m_picker;
     Playlist m_playlist;
+    // Before the player, so it goes first and never points at a gone tap.
+    Spectrum m_spectrum;
+    QAudioBufferOutput m_tap;
     QMediaPlayer m_player;
     QAudioOutput m_audio;
 
@@ -143,7 +163,9 @@ private:
     QString m_error;
     bool m_playbackError = false;
     QUrl m_cover;
+    QVariantList m_mood;
     QString m_coverKey;
     QSet<QString> m_noCover;
+    Waveform m_waveform;
     QTimer m_saveTimer;
 };
