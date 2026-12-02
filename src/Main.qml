@@ -90,6 +90,125 @@ ApplicationWindow {
             readonly property real buttonSize: Math.max(72, Math.min(150, side * 0.26))
             readonly property real rest: buttonSize / 2 + 18
 
+            // The hue wheel all the rings colour from, turning slowly while
+            // music plays.
+            property real hue: 0
+            NumberAnimation on hue {
+                from: 0; to: 1; duration: 90000
+                loops: Animation.Infinite
+                running: true
+                paused: !backend.playing
+            }
+
+            // Behind the song ring, two more, each a shorter span of time,
+            // sharing the room out to the edge of the window. The dial keeps
+            // clear of the song ring; the outermost lies across the dial.
+            readonly property real dialStart: rest + ring.reach * 1.3 + 12
+            readonly property real band: Math.max(48, side / 2 - dialStart - 6)
+
+            // The phrase: a dial of eight bars in sixteenths, turning once
+            // every eight bars with the track's beats. Two waves roll through
+            // it, driven by the beat and fuller when the music is loud, with
+            // each bar's one and its beats standing a little taller.
+            WaveRing {
+                id: disc
+                anchors.centerIn: parent
+                readonly property real inner: stage.dialStart
+                width: 2 * (inner + reach * 1.3 + 8)
+                height: width
+                radius: inner
+                reach: stage.band * 0.55
+                lineWidth: 1.5
+                // Sixteenths: 8 bars × 4 beats × 4.
+                ticks: 128
+                // Where in time the waves are: beats, or a slow drift without any.
+                readonly property real beats: backend.spectrum.hasRhythm ? backend.spectrum.beatPosition
+                                                                         : drift / 360 * 32
+                readonly property real loudness: backend.waveform.levelAt(ring.progress)
+                // Steps run counterclockwise, so turning clockwise brings each
+                // one round in order.
+                levels: {
+                    const steps = []
+                    const swell = 0.45 + 0.55 * loudness
+                    for (let i = 0; i < 128; ++i) {
+                        const step = (128 - i) % 128
+                        const rhythm = step % 16 === 0 ? 1 : step % 4 === 0 ? 0.55
+                                     : step % 2 === 0 ? 0.3 : 0.18
+                        const angle = 2 * Math.PI * i / 128
+                        const wave = (0.5 + 0.5 * Math.sin(3 * angle - beats * 0.9))
+                                   * (0.55 + 0.45 * Math.sin(5 * angle + beats * 0.55))
+                        // The wave carries the shape; the rhythm only accents it.
+                        steps.push(Math.min(1, 0.1 + 0.9 * wave * swell * (0.5 + 0.5 * rhythm)))
+                    }
+                    return steps
+                }
+                progress: 0
+                dimColor: theme.accent
+                accent: theme.accent
+                prism: 0.7
+                hueSpan: 0.45
+                hueOffset: stage.hue
+                tipHue: 0.15
+                energy: backend.spectrum.beat
+                opacity: backend.playlist.count > 0 ? 0.5 : 0
+                Behavior on opacity { NumberAnimation { duration: 400 } }
+
+                // A track without a beat just drifts.
+                property real drift: 0
+                NumberAnimation on drift {
+                    from: 0; to: 360; duration: 120000
+                    loops: Animation.Infinite
+                    running: true
+                    paused: !backend.playing || backend.spectrum.hasRhythm
+                }
+                // Half a step back, so the one sits exactly at 12 o'clock.
+                rotation: (backend.spectrum.hasRhythm
+                           ? (backend.spectrum.beatPosition % 32 + 32) % 32 / 32 * 360 : drift) - 180 / 128
+            }
+
+            // The moment: what's heard right now, bass to treble and back,
+            // drifting the other way, very slowly.
+            WaveRing {
+                id: outerDisc
+                anchors.centerIn: parent
+                // Well inside the dial's waves, so they roll through it.
+                readonly property real inner: disc.inner + disc.reach * 0.6
+                width: 2 * (inner + reach + 8)
+                height: width
+                radius: inner
+                // Slim: a fine fringe round everything.
+                reach: stage.band * 0.18
+                lineWidth: 1
+                ticks: 192
+                levels: {
+                    const bands = backend.spectrum.levels
+                    const mirrored = []
+                    for (let i = 0; i < bands.length; ++i)
+                        mirrored.push(bands[i])
+                    for (let i = bands.length - 1; i >= 0; --i)
+                        mirrored.push(bands[i])
+                    return mirrored
+                }
+                progress: 0
+                dimColor: theme.accent
+                accent: theme.accent
+                prism: 0.85
+                hueSpan: 1
+                hueOffset: stage.hue
+                tipHue: 0.2
+                opacity: backend.playlist.count > 0 ? 0.5 : 0
+                Behavior on opacity { NumberAnimation { duration: 400 } }
+
+                NumberAnimation on rotation {
+                    from: 360
+                    to: 0
+                    duration: 240000
+                    loops: Animation.Infinite
+                    running: true
+                    paused: !backend.playing
+                }
+            }
+
             // The whole track around the button, lit up as far as it has played.
             WaveRing {
                 id: ring
@@ -106,9 +225,13 @@ ApplicationWindow {
                                                                             : backend.position) / backend.duration
                 // The theme's text colour throughout, quieter by opacity.
                 color: theme.foreground
-                dimColor: Qt.alpha(theme.foreground, 0.16)
+                dimColor: Qt.alpha(theme.foreground, 0.28)
                 accent: theme.accent
                 tints: backend.mood
+                prism: 0.3
+                hueSpan: 0.25
+                hueOffset: stage.hue
+                tipHue: 0.1
                 live: backend.spectrum.levels
                 energy: backend.spectrum.beat
                 radius: stage.rest

@@ -175,6 +175,24 @@ qreal Spectrum::pulseAt(const Rhythm &rhythm, qreal ms) {
     return strength * std::exp(-phase * 6);
 }
 
+qreal Spectrum::beatPositionAt(const Rhythm &rhythm, qreal ms) {
+    if (!rhythm.isValid())
+        return 0;
+    const QVector<qreal> &beats = rhythm.beats;
+    const qreal typical = 60000.0 / rhythm.bpm;
+    // Beats counted from the first, with the fraction toward the next one;
+    // before the first and after the last, at the typical tempo.
+    qreal beat;
+    if (ms < beats.first()) {
+        beat = (ms - beats.first()) / typical;
+    } else {
+        const qsizetype index = std::upper_bound(beats.begin(), beats.end(), ms) - beats.begin() - 1;
+        const qreal length = index + 1 < beats.size() ? beats[index + 1] - beats[index] : typical;
+        beat = index + (ms - beats[index]) / length;
+    }
+    return beat - rhythm.downbeat;
+}
+
 qreal BeatDetector::feed(const QVector<qreal> &bands, qint64 ms) {
     if (bands.size() < Listened)
         return 0;

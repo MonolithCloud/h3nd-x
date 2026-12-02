@@ -407,6 +407,23 @@ private slots:
         QVERIFY(!QFileInfo::exists(dir.filePath("cache/waves")));
     }
 
+    void beatPositionCountsFromTheOne()
+    {
+        Rhythm rhythm;
+        for (int k = 0; k < 16; ++k)
+            rhythm.beats.append(1000 + k * 500);   // 120 BPM from 1 s
+        rhythm.bpm = 120;
+        rhythm.downbeat = 1;                        // bars start at 1.5 s, 3.5 s, ...
+        QCOMPARE(Spectrum::beatPositionAt(rhythm, 1500), 0.0);
+        QCOMPARE(Spectrum::beatPositionAt(rhythm, 2000), 1.0);
+        QCOMPARE(Spectrum::beatPositionAt(rhythm, 2750), 2.5);
+        QCOMPARE(Spectrum::beatPositionAt(rhythm, 3500), 4.0);
+        // Before the first beat and after the last, it keeps counting.
+        QCOMPARE(Spectrum::beatPositionAt(rhythm, 500), -2.0);
+        QCOMPARE(Spectrum::beatPositionAt(rhythm, 9500), 16.0);
+        QCOMPARE(Spectrum::beatPositionAt(Rhythm(), 2000), 0.0);
+    }
+
     void beatsAreSuddenRisesInTheLowEnd()
     {
         BeatDetector detector;

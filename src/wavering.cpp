@@ -23,7 +23,7 @@ constexpr qreal BurstShare = 0.6;
 // How far a full beat pushes the bars past their reach.
 constexpr qreal MaxBody = 1.25;
 // Ticks fade toward their outer ends: solid at the ring, this much at the tip.
-constexpr qreal TipAlpha = 0.55;
+constexpr qreal TipAlpha = 0.7;
 
 QColor faded(QColor color) {
     color.setAlphaF(color.alphaF() * TipAlpha);
@@ -34,7 +34,7 @@ QColor faded(QColor color) {
 constexpr qreal TintLift = 0.25;
 
 // How much the oldest played tick has faded (by opacity, keeping its colour).
-constexpr qreal AgedFade = 0.65;
+constexpr qreal AgedFade = 0.5;
 }
 
 WaveRing::WaveRing(QQuickItem *parent) : QQuickItem(parent) {
@@ -134,18 +134,73 @@ void WaveRing::setReach(qreal reach) {
 }
 
 qreal WaveRing::thickness() const {
-    return thicknessFor(m_radius);
+    return m_lineWidth > 0 ? m_lineWidth : thicknessFor(m_radius);
+}
+
+void WaveRing::setLineWidth(qreal width) {
+    if (qFuzzyCompare(width + 1, m_lineWidth + 1))
+        return;
+    m_lineWidth = width;
+    emit shapeChanged();
+    update();
+}
+
+namespace {
+template <typename T>
+bool assign(T &member, T value) {
+    if (qFuzzyCompare(qreal(member) + 1, qreal(value) + 1))
+        return false;
+    member = value;
+    return true;
+}
+}
+
+void WaveRing::setPrism(qreal prism) {
+    if (assign(m_prism, prism)) { emit colorChanged(); update(); }
+}
+
+void WaveRing::setHueSpan(qreal span) {
+    if (assign(m_hueSpan, span)) { emit colorChanged(); update(); }
+}
+
+void WaveRing::setHueOffset(qreal offset) {
+    if (assign(m_hueOffset, offset)) { emit colorChanged(); update(); }
+}
+
+void WaveRing::setTipHue(qreal hue) {
+    if (assign(m_tipHue, hue)) { emit colorChanged(); update(); }
+}
+
+QColor WaveRing::prismatic(const QColor &color, qreal along, qreal extraHue) const {
+    if (m_prism <= 0)
+        return color;
+    // The wheel starts at the accent, so the colours grow out of the theme.
+    const qreal base = qMax(0.0, m_accent.hsvHueF());
+    const qreal hue = std::fmod(base + m_hueOffset + m_hueSpan * along + extraHue + 16, 1.0);
+    QColor vivid = QColor::fromHsvF(hue, 0.72, 1.0);
+    vivid.setAlphaF(color.alphaF());
+    return mix(color, vivid, m_prism);
+}
+
+void WaveRing::setTicks(int ticks) {
+    if (ticks == m_ticks)
+        return;
+    m_ticks = ticks;
+    emit shapeChanged();
+    update();
 }
 
 int WaveRing::tickCount() const {
+    if (m_ticks > 0)
+        return m_ticks;
     // Evenly spaced dots, a little more than two widths apart.
-    const qreal spacing = thicknessFor(m_radius) * 2.3;
-    return qBound(48, int(2 * M_PI * m_radius / spacing), 240);
+    const qreal spacing = thickness() * 2.3;
+    return qBound(48, int(2 * M_PI * m_radius / spacing), 360);
 }
 
 QVector<WaveRing::Stroke> WaveRing::strokes() const {
     const QPointF centre(width() / 2, height() / 2);
-    const qreal thickness = thicknessFor(m_radius);
+    const qreal thickness = this->thickness();
     const int count = tickCount();
     if (count <= 0)
         return {};
@@ -194,7 +249,7 @@ QVector<WaveRing::Stroke> WaveRing::strokes() const {
             // A comet's tail: accent at the playhead, fading back to color.
             const qreal tail = qMax(0.0, 1 + qMin(offset, 0.0) / (span * 1.8));
             // Accent at the playhead, then color, then fainter the longer ago
-            // it played, down to a third at the start of the track.
+            // it played, down to half at the start of the track.
             const qreal ago = qMax(0.0, head - (i + 0.5)) / qMax(head, 1.0);
             QColor aged = tintAt(1 - ago);
             aged.setAlphaF(aged.alphaF() * (1 - AgedFade * std::pow(ago, 1.2)));
@@ -205,7 +260,11 @@ QVector<WaveRing::Stroke> WaveRing::strokes() const {
         const QPointF direction(std::cos(angle), std::sin(angle));
         // A hair of length, so a silent tick is still a round dot.
         const qreal body = 0.01 + m_reach * qMin(MaxBody, level * breath);
-        strokes.append({centre + direction * radius, centre + direction * (radius + body), color, faded(color)});
+        // Leaning toward the ring's hues, the tip a little further round the
+        // wheel than the base, so each tick is a small gradient.
+        const qreal along = (i + 0.5) / count;
+        strokes.append({centre + direction * radius, centre + direction * (radius + body),
+                        prismatic(color, along), faded(prismatic(color, along, m_tipHue))});
 
         // What's heard right now shoots out past the track's shape.
         const qreal burst = m_reach * BurstShare * std::sqrt(heard) * falloff;

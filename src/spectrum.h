@@ -43,6 +43,11 @@ class Spectrum : public QObject {
     // Where playback is, in ms, smoothly between the player's own reports;
     // -1 until it has reported.
     Q_PROPERTY(qreal clock READ clock NOTIFY levelsChanged)
+    // Where playback is in beats, counted from a first beat of a bar (so
+    // every whole multiple of 4 is a "one"), from the track's beats; and
+    // whether the track has any.
+    Q_PROPERTY(qreal beatPosition READ beatPosition NOTIFY levelsChanged)
+    Q_PROPERTY(bool hasRhythm READ hasRhythm NOTIFY levelsChanged)
 
 public:
     static constexpr int Bands = 48;
@@ -53,6 +58,8 @@ public:
     QList<qreal> levels() const { return m_levels; }
     qreal beat() const { return m_pulse; }
     qreal clock() const;
+    qreal beatPosition() const { return beatPositionAt(m_rhythm, clock()); }
+    bool hasRhythm() const { return m_rhythm.isValid(); }
 
     void push(const QAudioBuffer &buffer);
     // Mono samples in -1..1; exposed for tests.
@@ -65,6 +72,8 @@ public:
     void syncPosition(qint64 ms);
     // The pulse a beat grid gives at a moment in the track; exposed for tests.
     static qreal pulseAt(const Rhythm &rhythm, qreal ms);
+    // A moment in beats, counted from a "one"; exposed for tests.
+    static qreal beatPositionAt(const Rhythm &rhythm, qreal ms);
 
     // The bands of one window of mono samples, without smoothing.
     static QVector<qreal> analyze(const QVector<float> &window, int sampleRate);
