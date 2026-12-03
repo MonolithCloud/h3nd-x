@@ -15,8 +15,9 @@ the media keys.
   Omarchy shell) control it.
 - The playlist, the current track and where you were in it, the volume,
   shuffle, and repeat are all kept for next time, in
-  `~/.local/state/hay/session.json`. Cover art is cached in `~/.cache/hay`.
-- Tags and covers are read with `ffprobe` and `ffmpeg`; your files are never
+  `~/.local/state/hay/session.json`. Each track's shape is cached in
+  `~/.cache/hay`.
+- Tags and shapes are read with `ffprobe` and `ffmpeg`; your files are never
   changed.
 
 ## Keys

@@ -1,13 +1,9 @@
 #pragma once
 
 #include <QAudioBufferOutput>
-#include <QColor>
-#include <QImage>
-#include <QVariantList>
 #include <QAudioOutput>
 #include <QMediaPlayer>
 #include <QObject>
-#include <QSet>
 #include <QTimer>
 #include <QUrl>
 #include <QVector>
@@ -29,9 +25,6 @@ class Backend : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY currentChanged)
     Q_PROPERTY(QString artist READ artist NOTIFY currentChanged)
     Q_PROPERTY(QString album READ album NOTIFY currentChanged)
-    Q_PROPERTY(QUrl coverUrl READ coverUrl NOTIFY coverChanged)
-    // The cover's strongest colours, for the background; empty without one.
-    Q_PROPERTY(QVariantList mood READ mood NOTIFY coverChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
@@ -39,7 +32,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY volumeChanged)
     Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY modeChanged)
     Q_PROPERTY(int repeat READ repeat WRITE setRepeat NOTIFY modeChanged)
-    // How much of the window the opened playlist covers, from 0 to 1.
+    // How much of the window the opened playlist takes, from 0 to 1.
     Q_PROPERTY(double playlistHeight READ playlistHeight WRITE setPlaylistHeight NOTIFY playlistHeightChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
@@ -49,7 +42,7 @@ public:
     enum Repeat { RepeatOff, RepeatAll, RepeatOne };
     Q_ENUM(Repeat)
 
-    // The session is kept in stateDirectory and cover art in cacheDirectory;
+    // The session is kept in stateDirectory and track shapes in cacheDirectory;
     // tests pass temp directories and fake tools.
     Backend(const QString &stateDirectory, const QString &cacheDirectory, FilePicker *picker,
             QObject *parent = nullptr, const QString &ffprobe = {}, const QString &ffmpeg = {});
@@ -62,8 +55,6 @@ public:
     QString title() const;
     QString artist() const;
     QString album() const;
-    QUrl coverUrl() const { return m_cover; }
-    QVariantList mood() const { return m_mood; }
     bool playing() const;
     qint64 position() const;
     qint64 duration() const;
@@ -104,17 +95,12 @@ public:
     Q_INVOKABLE void dismissError();
     Q_INVOKABLE void raise() { emit raiseRequested(); }
 
-    // Up to three colours that stand out in an image, evened out in
-    // brightness; none for a grey one. Exposed for tests.
-    static QList<QColor> moodOf(const QImage &image);
-
     // The order next() walks, shuffled or not; exposed for tests.
     QVector<int> order() const { return m_order; }
     void save();
 
 signals:
     void currentChanged();
-    void coverChanged();
     void playingChanged();
     void positionChanged();
     void durationChanged();
@@ -140,13 +126,11 @@ private:
     void restore(const Snapshot &snapshot);
     void applyVolume();
     void setError(const QString &message);
-    void requestCover();
-    void setCover(const QUrl &cover);
+    void requestWaveform();
     void load();
     void scheduleSave();
 
     QString m_stateDirectory;
-    QString m_cacheDirectory;
     QString m_ffmpeg;
     FilePicker *m_picker;
     Playlist m_playlist;
@@ -168,10 +152,6 @@ private:
     QVector<Snapshot> m_redo;
     QString m_error;
     bool m_playbackError = false;
-    QUrl m_cover;
-    QVariantList m_mood;
-    QString m_coverKey;
-    QSet<QString> m_noCover;
     Waveform m_waveform;
     QTimer m_saveTimer;
 };

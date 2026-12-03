@@ -3,7 +3,6 @@
 #include <QColor>
 #include <QList>
 #include <QPointF>
-#include <QVariantList>
 #include <QVector>
 #include <QQuickItem>
 
@@ -20,9 +19,6 @@ class WaveRing : public QQuickItem {
     Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY colorChanged)
     Q_PROPERTY(QColor dimColor READ dimColor WRITE setDimColor NOTIFY colorChanged)
     Q_PROPERTY(QColor accent READ accent WRITE setAccent NOTIFY colorChanged)
-    // Colours the played part blends through, start of the track to the
-    // playhead, instead of color; none keeps color.
-    Q_PROPERTY(QVariantList tints READ tints WRITE setTints NOTIFY colorChanged)
     // What's heard now: frequency bands low to high, and the beat, 0 to 1.
     Q_PROPERTY(QList<qreal> live READ live WRITE setLive NOTIFY liveChanged)
     Q_PROPERTY(qreal energy READ energy WRITE setEnergy NOTIFY liveChanged)
@@ -37,6 +33,9 @@ class WaveRing : public QQuickItem {
     Q_PROPERTY(qreal hueSpan READ hueSpan WRITE setHueSpan NOTIFY colorChanged)
     Q_PROPERTY(qreal hueOffset READ hueOffset WRITE setHueOffset NOTIFY colorChanged)
     Q_PROPERTY(qreal tipHue READ tipHue WRITE setTipHue NOTIFY colorChanged)
+    // 0 colours the whole ring; more keeps it its own colour except in that
+    // many small patches of hue, drifting round as the wheel turns.
+    Q_PROPERTY(int patches READ patches WRITE setPatches NOTIFY colorChanged)
     // How many ticks go round; 0 picks as many as fit.
     Q_PROPERTY(int ticks READ ticks WRITE setTicks NOTIFY shapeChanged)
     // How thick each tick is; 0 picks one to suit the radius.
@@ -50,7 +49,6 @@ public:
     QColor color() const { return m_color; }
     QColor dimColor() const { return m_dimColor; }
     QColor accent() const { return m_accent; }
-    QVariantList tints() const { return m_tints; }
     QList<qreal> live() const { return m_live; }
     qreal energy() const { return m_energy; }
     qreal radius() const { return m_radius; }
@@ -61,13 +59,13 @@ public:
     qreal hueSpan() const { return m_hueSpan; }
     qreal hueOffset() const { return m_hueOffset; }
     qreal tipHue() const { return m_tipHue; }
+    int patches() const { return m_patches; }
 
     void setLevels(const QList<qreal> &levels);
     void setProgress(qreal progress);
     void setColor(const QColor &color);
     void setDimColor(const QColor &color);
     void setAccent(const QColor &color);
-    void setTints(const QVariantList &tints);
     void setLive(const QList<qreal> &live);
     void setEnergy(qreal energy);
     void setRadius(qreal radius);
@@ -78,6 +76,7 @@ public:
     void setHueSpan(qreal span);
     void setHueOffset(qreal offset);
     void setTipHue(qreal hue);
+    void setPatches(int patches);
 
 protected:
     // Drawn as triangles on the GPU, not painted into an image: the ring
@@ -98,8 +97,6 @@ private:
         QColor tip;     // at to
     };
     int tickCount() const;
-    // The played colour this far (0 to 1) from the start to the playhead.
-    QColor tintAt(qreal along) const;
     // A colour leaned toward the vivid hue for this far round the ring.
     QColor prismatic(const QColor &color, qreal along, qreal extraHue = 0) const;
     qreal thickness() const;
@@ -110,7 +107,6 @@ private:
     QColor m_color = Qt::white;
     QColor m_dimColor = Qt::gray;
     QColor m_accent = Qt::cyan;
-    QVariantList m_tints;
     QList<qreal> m_live;
     qreal m_energy = 0;
     qreal m_radius = 50;
@@ -121,4 +117,5 @@ private:
     qreal m_hueSpan = 0;
     qreal m_hueOffset = 0;
     qreal m_tipHue = 0;
+    int m_patches = 0;
 };

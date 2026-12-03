@@ -30,11 +30,8 @@ QColor faded(QColor color) {
     return color;
 }
 
-// How far the cover's colours are lifted toward color in the ring.
-constexpr qreal TintLift = 0.25;
-
 // How much the oldest played tick has faded (by opacity, keeping its colour).
-constexpr qreal AgedFade = 0.5;
+constexpr qreal AgedFade = 0.3;
 }
 
 WaveRing::WaveRing(QQuickItem *parent) : QQuickItem(parent) {
@@ -80,26 +77,6 @@ void WaveRing::setAccent(const QColor &color) {
     m_accent = color;
     emit colorChanged();
     update();
-}
-
-void WaveRing::setTints(const QVariantList &tints) {
-    if (tints == m_tints)
-        return;
-    m_tints = tints;
-    emit colorChanged();
-    update();
-}
-
-QColor WaveRing::tintAt(qreal along) const {
-    if (m_tints.isEmpty())
-        return m_color;
-    if (m_tints.size() == 1)
-        return mix(m_tints.first().value<QColor>(), m_color, TintLift);
-    const qreal at = qBound(0.0, along, 1.0) * (m_tints.size() - 1);
-    const int lower = qMin(int(at), int(m_tints.size()) - 2);
-    const QColor blend = mix(m_tints[lower].value<QColor>(), m_tints[lower + 1].value<QColor>(), at - lower);
-    // Lifted toward color, so the ring stays light and legible.
-    return mix(blend, m_color, TintLift);
 }
 
 void WaveRing::setLive(const QList<qreal> &live) {
@@ -171,15 +148,33 @@ void WaveRing::setTipHue(qreal hue) {
     if (assign(m_tipHue, hue)) { emit colorChanged(); update(); }
 }
 
+void WaveRing::setPatches(int patches) {
+    patches = qMax(0, patches);
+    if (patches == m_patches)
+        return;
+    m_patches = patches;
+    emit colorChanged();
+    update();
+}
+
 QColor WaveRing::prismatic(const QColor &color, qreal along, qreal extraHue) const {
     if (m_prism <= 0)
         return color;
+    // In patches, colour only swells in where a sine round the ring peaks,
+    // sharpened so most of the ring stays its own colour.
+    qreal strength = m_prism;
+    if (m_patches > 0) {
+        const qreal wave = std::sin(2 * M_PI * (m_patches * along + m_hueOffset));
+        strength *= std::pow(qMax(0.0, wave), 4);
+        if (strength <= 0.001)
+            return color;
+    }
     // The wheel starts at the accent, so the colours grow out of the theme.
     const qreal base = qMax(0.0, m_accent.hsvHueF());
     const qreal hue = std::fmod(base + m_hueOffset + m_hueSpan * along + extraHue + 16, 1.0);
     QColor vivid = QColor::fromHsvF(hue, 0.72, 1.0);
     vivid.setAlphaF(color.alphaF());
-    return mix(color, vivid, m_prism);
+    return mix(color, vivid, strength);
 }
 
 void WaveRing::setTicks(int ticks) {
@@ -249,9 +244,9 @@ QVector<WaveRing::Stroke> WaveRing::strokes() const {
             // A comet's tail: accent at the playhead, fading back to color.
             const qreal tail = qMax(0.0, 1 + qMin(offset, 0.0) / (span * 1.8));
             // Accent at the playhead, then color, then fainter the longer ago
-            // it played, down to half at the start of the track.
+            // it played, down to 70% at the start of the track.
             const qreal ago = qMax(0.0, head - (i + 0.5)) / qMax(head, 1.0);
-            QColor aged = tintAt(1 - ago);
+            QColor aged = m_color;
             aged.setAlphaF(aged.alphaF() * (1 - AgedFade * std::pow(ago, 1.2)));
             color = mix(m_dimColor, mix(aged, m_accent, std::pow(tail, 1.5)), fill);
         }

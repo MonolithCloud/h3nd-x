@@ -103,7 +103,7 @@ ApplicationWindow {
             // Behind the song ring, two more, each a shorter span of time,
             // sharing the room out to the edge of the window. The dial keeps
             // clear of the song ring; the outermost lies across the dial.
-            readonly property real dialStart: rest + ring.reach * 1.3 + 12
+            readonly property real dialStart: rest + ring.reach * 1.3 + 32
             readonly property real band: Math.max(48, side / 2 - dialStart - 6)
 
             // The phrase: a dial of eight bars in sixteenths, turning once
@@ -117,7 +117,7 @@ ApplicationWindow {
                 width: 2 * (inner + reach * 1.3 + 8)
                 height: width
                 radius: inner
-                reach: stage.band * 0.55
+                reach: stage.band * 0.32
                 lineWidth: 1.5
                 // Sixteenths: 8 bars × 4 beats × 4.
                 ticks: 128
@@ -135,17 +135,19 @@ ApplicationWindow {
                         const rhythm = step % 16 === 0 ? 1 : step % 4 === 0 ? 0.55
                                      : step % 2 === 0 ? 0.3 : 0.18
                         const angle = 2 * Math.PI * i / 128
-                        const wave = (0.5 + 0.5 * Math.sin(3 * angle - beats * 0.9))
-                                   * (0.55 + 0.45 * Math.sin(5 * angle + beats * 0.55))
+                        const wave = (0.5 + 0.5 * Math.sin(3 * angle - beats * 0.6))
+                                   * (0.55 + 0.45 * Math.sin(5 * angle + beats * 0.35))
                         // The wave carries the shape; the rhythm only accents it.
                         steps.push(Math.min(1, 0.1 + 0.9 * wave * swell * (0.5 + 0.5 * rhythm)))
                     }
                     return steps
                 }
                 progress: 0
-                dimColor: theme.accent
+                // Monochrome, with a little colour drifting through.
+                dimColor: theme.foreground
                 accent: theme.accent
-                prism: 0.7
+                prism: 0.75
+                patches: 3
                 hueSpan: 0.45
                 hueOffset: stage.hue
                 tipHue: 0.15
@@ -171,8 +173,9 @@ ApplicationWindow {
             WaveRing {
                 id: outerDisc
                 anchors.centerIn: parent
-                // Well inside the dial's waves, so they roll through it.
-                readonly property real inner: disc.inner + disc.reach * 0.6
+                // Out past the dial's waves, toward the window's edge; in a
+                // small window it may run past it.
+                readonly property real inner: disc.inner + disc.reach * 0.6 + stage.band * 0.25
                 width: 2 * (inner + reach + 8)
                 height: width
                 radius: inner
@@ -190,13 +193,14 @@ ApplicationWindow {
                     return mirrored
                 }
                 progress: 0
-                dimColor: theme.accent
+                dimColor: theme.foreground
                 accent: theme.accent
                 prism: 0.85
+                patches: 2
                 hueSpan: 1
                 hueOffset: stage.hue
                 tipHue: 0.2
-                opacity: backend.playlist.count > 0 ? 0.5 : 0
+                opacity: backend.playlist.count > 0 ? 0.4 : 0
                 Behavior on opacity { NumberAnimation { duration: 400 } }
 
                 NumberAnimation on rotation {
@@ -225,9 +229,8 @@ ApplicationWindow {
                                                                             : backend.position) / backend.duration
                 // The theme's text colour throughout, quieter by opacity.
                 color: theme.foreground
-                dimColor: Qt.alpha(theme.foreground, 0.28)
+                dimColor: Qt.alpha(theme.foreground, 0.5)
                 accent: theme.accent
-                tints: backend.mood
                 prism: 0.3
                 hueSpan: 0.25
                 hueOffset: stage.hue

@@ -1,8 +1,6 @@
 #include "backend.h"
 
 #include <QAudioDevice>
-#include <QCryptographicHash>
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -10,7 +8,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMediaDevices>
-#include <QProcess>
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -30,7 +27,6 @@ Backend::Backend(const QString &stateDirectory, const QString &cacheDirectory, F
                  QObject *parent, const QString &ffprobe, const QString &ffmpeg)
     : QObject(parent),
       m_stateDirectory(stateDirectory),
-      m_cacheDirectory(cacheDirectory),
       m_ffmpeg(ffmpeg.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("ffmpeg")) : ffmpeg),
       m_picker(picker),
       m_playlist(ffprobe),
@@ -110,13 +106,6 @@ Backend::Backend(const QString &stateDirectory, const QString &cacheDirectory, F
 
 Backend::~Backend() {
     save();
-    // Cover extractions still running would report back into a
-    // half-destroyed backend, so they're cut loose first.
-    for (QProcess *process : findChildren<QProcess *>(Qt::FindDirectChildrenOnly)) {
-        process->disconnect(this);
-        process->kill();
-        process->waitForFinished(1000);
-    }
 }
 
 QString Backend::title() const {
@@ -334,7 +323,7 @@ void Backend::removeAt(int index) {
             emit currentChanged();
             emit durationChanged();
             emit positionChanged();
-            requestCover();
+            requestWaveform();
         }
     } else {
         rebuildOrder();
@@ -405,7 +394,7 @@ void Backend::restore(const Snapshot &snapshot) {
             emit currentChanged();
             emit durationChanged();
             emit positionChanged();
-            requestCover();
+            requestWaveform();
         } else {
             setCurrent(qBound(0, snapshot.current, int(snapshot.tracks.size()) - 1), false);
         }
@@ -424,7 +413,7 @@ void Backend::setCurrent(int index, bool autoplay) {
     emit currentChanged();
     emit durationChanged();
     emit positionChanged();
-    requestCover();
+    requestWaveform();
     if (autoplay)
         m_player.play();
     scheduleSave();
@@ -470,119 +459,9 @@ void Backend::dismissError() {
     setError({});
 }
 
-// Embedded cover art is pulled out once with ffmpeg and cached by file and
-// modification time, so a changed file gets its new cover.
-void Backend::requestCover() {
-    const Track track = m_playlist.at(m_current);
-    // The track's shape comes from the same file, so it's asked for here too.
-    m_waveform.request(track.url);
-    if (!track.url.isLocalFile()) {
-        m_coverKey.clear();
-        setCover({});
-        return;
-    }
-    const QFileInfo info(track.url.toLocalFile());
-    const QString key = QString::fromLatin1(QCryptographicHash::hash(
-        (info.absoluteFilePath() + QString::number(info.lastModified().toMSecsSinceEpoch())).toUtf8(),
-        QCryptographicHash::Sha1).toHex());
-    const QString directory = m_cacheDirectory + "/covers";
-    const QString target = directory + "/" + key + ".png";
-    m_coverKey = key;
-
-    if (QFileInfo::exists(target)) {
-        setCover(QUrl::fromLocalFile(target));
-        return;
-    }
-    setCover({});
-    if (m_ffmpeg.isEmpty() || m_noCover.contains(key) || !QDir().mkpath(directory))
-        return;
-
-    // Written beside the target and renamed, so a half-written cover is never shown.
-    const QString part = target + ".part";
-    auto *process = new QProcess(this);
-    connect(process, &QProcess::finished, this, [=, this](int code, QProcess::ExitStatus status) {
-        process->deleteLater();
-        if (code == 0 && status == QProcess::NormalExit && QFileInfo(part).size() > 0) {
-            QFile::remove(target);
-            QFile::rename(part, target);
-        } else {
-            QFile::remove(part);
-            m_noCover.insert(key);
-        }
-        if (m_coverKey == key && QFileInfo::exists(target))
-            setCover(QUrl::fromLocalFile(target));
-    });
-    connect(process, &QProcess::errorOccurred, this, [=, this](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart) {
-            process->deleteLater();
-            m_noCover.insert(key);
-        }
-    });
-    process->start(m_ffmpeg, {"-nostdin", "-v", "error", "-y", "-i", info.absoluteFilePath(),
-                              "-map", "0:v:0", "-frames:v", "1",
-                              "-vf", "scale=600:600:force_original_aspect_ratio=decrease",
-                              "-f", "image2", "-c:v", "png", part});
-}
-
-void Backend::setCover(const QUrl &cover) {
-    if (cover == m_cover)
-        return;
-    m_cover = cover;
-    m_mood.clear();
-    if (cover.isLocalFile()) {
-        for (const QColor &color : moodOf(QImage(cover.toLocalFile())))
-            m_mood.append(color);
-    }
-    emit coverChanged();
-}
-
-QList<QColor> Backend::moodOf(const QImage &image) {
-    if (image.isNull())
-        return {};
-    // A thumbnail is plenty to see what colours there are.
-    const QImage small = image.scaled(32, 32, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-                             .convertToFormat(QImage::Format_RGB32);
-    // Sorted into twelve hues, each pixel counting as much as it's vivid.
-    struct Bucket {
-        double r = 0, g = 0, b = 0, weight = 0;
-    };
-    Bucket buckets[12];
-    double total = 0;
-    for (int y = 0; y < small.height(); ++y) {
-        for (int x = 0; x < small.width(); ++x) {
-            const QColor pixel = small.pixelColor(x, y);
-            const qreal saturation = pixel.hsvSaturationF(), value = pixel.valueF();
-            if (pixel.hsvHue() < 0 || saturation < 0.2 || value < 0.15)
-                continue;
-            const double weight = saturation * value;
-            Bucket &bucket = buckets[pixel.hsvHue() / 30];
-            bucket.r += pixel.redF() * weight;
-            bucket.g += pixel.greenF() * weight;
-            bucket.b += pixel.blueF() * weight;
-            bucket.weight += weight;
-            total += weight;
-        }
-    }
-    if (total <= 0)
-        return {};
-
-    QList<const Bucket *> order;
-    for (const Bucket &bucket : buckets)
-        order.append(&bucket);
-    std::sort(order.begin(), order.end(), [](const Bucket *a, const Bucket *b) { return a->weight > b->weight; });
-
-    QList<QColor> colors;
-    for (const Bucket *bucket : order) {
-        // Only hues that really are in the picture, not a stray pixel.
-        if (colors.size() == 3 || bucket->weight < total * 0.08)
-            break;
-        QColor color = QColor::fromRgbF(bucket->r / bucket->weight, bucket->g / bucket->weight,
-                                        bucket->b / bucket->weight);
-        // Even brightness, and colourful but not garish, so they glow alike.
-        color.setHsvF(color.hsvHueF(), qBound(0.45, color.hsvSaturationF(), 0.85), 0.8);
-        colors.append(color);
-    }
-    return colors;
+// The ring shows the current track's shape, read from the file.
+void Backend::requestWaveform() {
+    m_waveform.request(m_playlist.at(m_current).url);
 }
 
 void Backend::scheduleSave() {

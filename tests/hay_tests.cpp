@@ -543,33 +543,6 @@ private slots:
         QCOMPARE(Spectrum::pulseAt(rhythm, 2900), std::exp(-3.0));
     }
 
-    void moodIsTheCoversStrongestColours()
-    {
-        // Mostly red, some blue, a sliver of green, on grey.
-        QImage cover(100, 100, QImage::Format_RGB32);
-        cover.fill(QColor(128, 128, 128));
-        for (int y = 0; y < 100; ++y) {
-            for (int x = 0; x < 100; ++x) {
-                if (x < 50)
-                    cover.setPixelColor(x, y, QColor(220, 30, 40));
-                else if (x < 80)
-                    cover.setPixelColor(x, y, QColor(30, 60, 200));
-                else if (x < 82)
-                    cover.setPixelColor(x, y, QColor(30, 200, 60));
-            }
-        }
-        const QList<QColor> mood = Backend::moodOf(cover);
-        QCOMPARE(mood.size(), 2);
-        QVERIFY(mood[0].hsvHue() < 15 || mood[0].hsvHue() > 345);   // red first
-        QVERIFY(qAbs(mood[1].hsvHue() - 230) < 15);                    // then blue
-        QCOMPARE(mood[0].valueF(), mood[1].valueF());
-
-        QImage grey(10, 10, QImage::Format_RGB32);
-        grey.fill(QColor(90, 90, 90));
-        QVERIFY(Backend::moodOf(grey).isEmpty());
-        QVERIFY(Backend::moodOf(QImage()).isEmpty());
-    }
-
 private:
     static constexpr int Rate = 8000;
 

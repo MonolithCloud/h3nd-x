@@ -35,7 +35,6 @@ Mpris::Mpris(Backend *backend, QObject *parent) : QObject(parent), m_backend(bac
     connect(backend, &Backend::currentChanged, this, [this] {
         notify({"Metadata", "CanGoNext", "CanGoPrevious", "CanPlay", "CanPause", "CanSeek"});
     });
-    connect(backend, &Backend::coverChanged, this, [this] { notify({"Metadata"}); });
     connect(backend, &Backend::durationChanged, this, [this] { notify({"Metadata"}); });
     connect(backend, &Backend::volumeChanged, this, [this] { notify({"Volume"}); });
     connect(backend, &Backend::modeChanged, this, [this] { notify({"LoopStatus", "Shuffle"}); });
@@ -109,8 +108,6 @@ QVariantMap MprisPlayer::metadata() const {
         map.insert("xesam:album", track.album);
     if (b->duration() > 0)
         map.insert("mpris:length", qlonglong(b->duration() * 1000));
-    if (!b->coverUrl().isEmpty())
-        map.insert("mpris:artUrl", b->coverUrl().toString());
     return map;
 }
 
