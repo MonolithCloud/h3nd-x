@@ -40,6 +40,16 @@ class WaveRing : public QQuickItem {
     Q_PROPERTY(int ticks READ ticks WRITE setTicks NOTIFY shapeChanged)
     // How thick each tick is; 0 picks one to suit the radius.
     Q_PROPERTY(qreal lineWidth READ lineWidth WRITE setLineWidth NOTIFY shapeChanged)
+    // Laid along a line across the middle instead of round a circle: the
+    // ticks run left to right and reach up and down, radius away from the
+    // centre line.
+    Q_PROPERTY(bool horizontal READ horizontal WRITE setHorizontal NOTIFY horizontalChanged)
+    // Along a line, room left free in the middle (for the button); the ticks
+    // close up either side of it.
+    Q_PROPERTY(qreal gap READ gap WRITE setGap NOTIFY shapeChanged)
+    // How far the ticks have moved on, in turns (round) or widths (along):
+    // a turn clockwise, or a width to the right.
+    Q_PROPERTY(qreal shift READ shift WRITE setShift NOTIFY shapeChanged)
 
 public:
     explicit WaveRing(QQuickItem *parent = nullptr);
@@ -59,6 +69,9 @@ public:
     qreal hueSpan() const { return m_hueSpan; }
     qreal hueOffset() const { return m_hueOffset; }
     qreal tipHue() const { return m_tipHue; }
+    bool horizontal() const { return m_horizontal; }
+    qreal gap() const { return m_gap; }
+    qreal shift() const { return m_shift; }
     int patches() const { return m_patches; }
 
     void setLevels(const QList<qreal> &levels);
@@ -77,6 +90,13 @@ public:
     void setHueOffset(qreal offset);
     void setTipHue(qreal hue);
     void setPatches(int patches);
+    void setHorizontal(bool horizontal);
+    void setGap(qreal gap);
+    void setShift(qreal shift);
+
+    // How far along the ring (0 to 1) a point is, or -1 when it isn't on the
+    // ticks; anywhere takes any point, for a drag that has wandered off.
+    Q_INVOKABLE qreal alongAt(qreal x, qreal y, bool anywhere = false) const;
 
 protected:
     // Drawn as triangles on the GPU, not painted into an image: the ring
@@ -89,6 +109,8 @@ signals:
     void liveChanged();
     void colorChanged();
     void shapeChanged();
+    // On its own, so bindings that read it don't hear every change of shape.
+    void horizontalChanged();
 
 private:
     struct Stroke {
@@ -97,6 +119,10 @@ private:
         QColor tip;     // at to
     };
     int tickCount() const;
+    // Along a line: the margin at each end, and the length the ticks share.
+    qreal lineMargin() const;
+    qreal lineLength() const;
+    qreal lineX(qreal along) const;
     // A colour leaned toward the vivid hue for this far round the ring.
     QColor prismatic(const QColor &color, qreal along, qreal extraHue = 0) const;
     qreal thickness() const;
@@ -118,4 +144,7 @@ private:
     qreal m_hueOffset = 0;
     qreal m_tipHue = 0;
     int m_patches = 0;
+    bool m_horizontal = false;
+    qreal m_gap = 0;
+    qreal m_shift = 0;
 };

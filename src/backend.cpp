@@ -156,6 +156,19 @@ void Backend::setPlaylistHeight(double fraction) {
     scheduleSave();
 }
 
+void Backend::setVisualization(int visualization) {
+    visualization = qBound(int(Radial), visualization, int(NoVisualization));
+    if (visualization == m_visualization)
+        return;
+    m_visualization = visualization;
+    emit visualizationChanged();
+    scheduleSave();
+}
+
+void Backend::cycleVisualization() {
+    setVisualization((m_visualization + 1) % (NoVisualization + 1));
+}
+
 void Backend::setMuted(bool muted) {
     if (muted == m_muted)
         return;
@@ -493,6 +506,7 @@ void Backend::save() {
         {"shuffle", m_shuffle},
         {"repeat", m_repeat},
         {"playlistHeight", m_playlistHeight},
+        {"visualization", m_visualization},
     };
 
     // QSaveFile writes beside the session and renames over it, so a crash
@@ -530,6 +544,7 @@ void Backend::load() {
     m_shuffle = root.value("shuffle").toBool();
     m_repeat = qBound(int(RepeatOff), root.value("repeat").toInt(), int(RepeatOne));
     m_playlistHeight = qBound(0.0, root.value("playlistHeight").toDouble(0.75), 1.0);
+    m_visualization = qBound(int(Radial), root.value("visualization").toInt(Radial), int(NoVisualization));
     m_playlist.setTracks(tracks);
 
     const int current = root.value("current").toInt(-1);

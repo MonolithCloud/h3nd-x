@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Hay
 
 import "Icons.js" as Icons
@@ -21,16 +22,40 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
 
-    property bool helpVisible: false
+    property bool aboutVisible: false
+
+    // A corner icon that stays out of the way: barely there until the
+    // pointer comes to it.
+    component GhostButton: AbstractButton {
+        id: ghost
+        property string iconPath
+        implicitWidth: 36
+        implicitHeight: 36
+        hoverEnabled: true
+        focusPolicy: Qt.NoFocus
+        opacity: hovered ? 0.9 : 0.22
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+        background: Item {}
+        contentItem: Item {
+            PathIcon {
+                anchors.centerIn: parent
+                width: 20
+                height: 20
+                path: ghost.iconPath
+                color: ghost.pressed ? theme.accent : theme.foreground
+            }
+        }
+    }
 
     Connections {
         target: backend
         function onRaiseRequested() { win.raise(); win.requestActivate() }
     }
 
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; enabled: win.helpVisible || bar.expanded
-               onActivated: if (win.helpVisible) win.helpVisible = false; else bar.expanded = false }
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.aboutVisible = !win.aboutVisible }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; enabled: win.aboutVisible || bar.expanded
+               onActivated: if (win.aboutVisible) win.aboutVisible = false; else bar.expanded = false }
+    Shortcut { sequence: "V"; context: Qt.ApplicationShortcut; onActivated: backend.cycleVisualization() }
     Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; onActivated: bar.toggle() }
     // Choosing in the playlist, while it's open.
     Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: bar.expanded; onActivated: bar.select(bar.list.currentIndex - 1) }
@@ -88,7 +113,31 @@ ApplicationWindow {
             anchors.bottomMargin: bar.closedHeight
             readonly property real side: Math.min(width, height)
             readonly property real buttonSize: Math.max(72, Math.min(150, side * 0.26))
-            readonly property real rest: buttonSize / 2 + 18
+
+            // What's drawn: round the button (0), across the window (1), or
+            // nothing (2). It follows the setting through a quick fade.
+            property int shown: backend.visualization
+            readonly property bool horizontal: shown === 1
+            readonly property bool none: shown === 2
+            property real fade: 1
+            Connections {
+                target: backend
+                function onVisualizationChanged() { switchOver.restart() }
+            }
+            SequentialAnimation {
+                id: switchOver
+                NumberAnimation { target: stage; property: "fade"; to: 0; duration: 140; easing.type: Easing.InQuad }
+                ScriptAction { script: stage.shown = backend.visualization }
+                NumberAnimation { target: stage; property: "fade"; to: 1; duration: 240; easing.type: Easing.OutQuad }
+            }
+
+            // Where the song's ticks start: round the button, or a hair
+            // either side of the line across the middle.
+            readonly property real rest: horizontal ? 3 : buttonSize / 2 + 18
+            // From the centre to the edge of the room, the way the rings reach.
+            readonly property real half: horizontal ? height / 2 : side / 2
+            // Across the window, the rings leave this much at each side.
+            readonly property real lineWidth: width - 48
 
             // The hue wheel all the rings colour from, turning slowly while
             // music plays.
@@ -103,173 +152,236 @@ ApplicationWindow {
             // Behind the song ring, two more, each a shorter span of time,
             // sharing the room out to the edge of the window. The dial keeps
             // clear of the song ring; the outermost lies across the dial.
-            readonly property real dialStart: rest + ring.reach * 1.3 + 32
-            readonly property real band: Math.max(48, side / 2 - dialStart - 6)
+            // Across the window they huddle instead: the dial starts just
+            // inside the song's reach, so loud ticks and beats run into it.
+            readonly property real dialStart: horizontal ? rest + ring.reach * 0.95
+                                                         : rest + ring.reach * 1.3 + 32
+            readonly property real band: Math.max(48, half - dialStart - 6)
 
-            // The phrase: a dial of eight bars in sixteenths, turning once
-            // every eight bars with the track's beats. Two waves roll through
-            // it, driven by the beat and fuller when the music is loud, with
-            // each bar's one and its beats standing a little taller.
-            WaveRing {
-                id: disc
-                anchors.centerIn: parent
-                readonly property real inner: stage.dialStart
-                width: 2 * (inner + reach * 1.3 + 8)
-                height: width
-                radius: inner
-                reach: stage.band * 0.32
-                lineWidth: 1.5
-                // Sixteenths: 8 bars × 4 beats × 4.
-                ticks: 128
-                // Where in time the waves are: beats, or a slow drift without any.
-                readonly property real beats: backend.spectrum.hasRhythm ? backend.spectrum.beatPosition
-                                                                         : drift / 360 * 32
-                readonly property real loudness: backend.waveform.levelAt(ring.progress)
-                // Steps run counterclockwise, so turning clockwise brings each
-                // one round in order.
-                levels: {
-                    const steps = []
-                    const swell = 0.45 + 0.55 * loudness
-                    for (let i = 0; i < 128; ++i) {
-                        const step = (128 - i) % 128
-                        const rhythm = step % 16 === 0 ? 1 : step % 4 === 0 ? 0.55
-                                     : step % 2 === 0 ? 0.3 : 0.18
-                        const angle = 2 * Math.PI * i / 128
-                        const wave = (0.5 + 0.5 * Math.sin(3 * angle - beats * 0.6))
-                                   * (0.55 + 0.45 * Math.sin(5 * angle + beats * 0.35))
-                        // The wave carries the shape; the rhythm only accents it.
-                        steps.push(Math.min(1, 0.1 + 0.9 * wave * swell * (0.5 + 0.5 * rhythm)))
+            Item {
+                id: visuals
+                anchors.fill: parent
+                opacity: stage.fade
+                visible: !stage.none
+
+                // The phrase: a dial of eight bars in sixteenths, turning once
+                // every eight bars with the track's beats. Two waves roll through
+                // it, driven by the beat and fuller when the music is loud, with
+                // each bar's one and its beats standing a little taller.
+                WaveRing {
+                    id: disc
+                    anchors.centerIn: parent
+                    readonly property real inner: stage.dialStart
+                    horizontal: stage.horizontal
+                    width: horizontal ? stage.lineWidth : 2 * (inner + reach * 1.3 + 8)
+                    height: horizontal ? stage.height : width
+                    radius: inner
+                    reach: horizontal ? ring.reach * 0.7 : stage.band * 0.32
+                    lineWidth: 1.5
+                    // Sixteenths: 8 bars × 4 beats × 4.
+                    ticks: 128
+                    // Where in time the waves are: beats, or a slow drift without any.
+                    readonly property real beats: backend.spectrum.hasRhythm ? backend.spectrum.beatPosition
+                                                                             : drift / 360 * 32
+                    readonly property real loudness: backend.waveform.levelAt(ring.progress)
+                    // Steps run counterclockwise, so turning clockwise brings each
+                    // one round in order.
+                    levels: {
+                        const steps = []
+                        const swell = 0.45 + 0.55 * loudness
+                        for (let i = 0; i < 128; ++i) {
+                            const step = (128 - i) % 128
+                            const rhythm = step % 16 === 0 ? 1 : step % 4 === 0 ? 0.55
+                                         : step % 2 === 0 ? 0.3 : 0.18
+                            const angle = 2 * Math.PI * i / 128
+                            const wave = (0.5 + 0.5 * Math.sin(3 * angle - beats * 0.6))
+                                       * (0.55 + 0.45 * Math.sin(5 * angle + beats * 0.35))
+                            // The wave carries the shape; the rhythm only accents it.
+                            steps.push(Math.min(1, 0.1 + 0.9 * wave * swell * (0.5 + 0.5 * rhythm)))
+                        }
+                        return steps
                     }
-                    return steps
-                }
-                progress: 0
-                // Monochrome, with a little colour drifting through.
-                dimColor: theme.foreground
-                accent: theme.accent
-                prism: 0.75
-                patches: 3
-                hueSpan: 0.45
-                hueOffset: stage.hue
-                tipHue: 0.15
-                energy: backend.spectrum.beat
-                opacity: backend.playlist.count > 0 ? 0.5 : 0
-                Behavior on opacity { NumberAnimation { duration: 400 } }
+                    progress: 0
+                    // Monochrome, with a little colour drifting through.
+                    dimColor: theme.foreground
+                    accent: theme.accent
+                    prism: 0.75
+                    patches: 3
+                    hueSpan: 0.45
+                    hueOffset: stage.hue
+                    tipHue: 0.15
+                    energy: backend.spectrum.beat
+                    opacity: backend.playlist.count > 0 ? 0.5 : 0
+                    Behavior on opacity { NumberAnimation { duration: 400 } }
 
-                // A track without a beat just drifts.
-                property real drift: 0
-                NumberAnimation on drift {
-                    from: 0; to: 360; duration: 120000
-                    loops: Animation.Infinite
-                    running: true
-                    paused: !backend.playing || backend.spectrum.hasRhythm
-                }
-                // Half a step back, so the one sits exactly at 12 o'clock.
-                rotation: (backend.spectrum.hasRhythm
-                           ? (backend.spectrum.beatPosition % 32 + 32) % 32 / 32 * 360 : drift) - 180 / 128
-            }
-
-            // The moment: what's heard right now, bass to treble and back,
-            // drifting the other way, very slowly.
-            WaveRing {
-                id: outerDisc
-                anchors.centerIn: parent
-                // Out past the dial's waves, toward the window's edge; in a
-                // small window it may run past it.
-                readonly property real inner: disc.inner + disc.reach * 0.6 + stage.band * 0.25
-                width: 2 * (inner + reach + 8)
-                height: width
-                radius: inner
-                // Slim: a fine fringe round everything.
-                reach: stage.band * 0.18
-                lineWidth: 1
-                ticks: 192
-                levels: {
-                    const bands = backend.spectrum.levels
-                    const mirrored = []
-                    for (let i = 0; i < bands.length; ++i)
-                        mirrored.push(bands[i])
-                    for (let i = bands.length - 1; i >= 0; --i)
-                        mirrored.push(bands[i])
-                    return mirrored
-                }
-                progress: 0
-                dimColor: theme.foreground
-                accent: theme.accent
-                prism: 0.85
-                patches: 2
-                hueSpan: 1
-                hueOffset: stage.hue
-                tipHue: 0.2
-                opacity: backend.playlist.count > 0 ? 0.4 : 0
-                Behavior on opacity { NumberAnimation { duration: 400 } }
-
-                NumberAnimation on rotation {
-                    from: 360
-                    to: 0
-                    duration: 240000
-                    loops: Animation.Infinite
-                    running: true
-                    paused: !backend.playing
-                }
-            }
-
-            // The whole track around the button, lit up as far as it has played.
-            WaveRing {
-                id: ring
-                anchors.centerIn: parent
-                // Only as big as the ring can get: it's redrawn every frame.
-                width: Math.min(stage.side, 2 * (stage.rest + reach * (1.25 + 0.6) + 12))
-                height: width
-                levels: backend.waveform.levels
-                // From the analyser's smooth clock while playing, so the
-                // playhead glides rather than stepping with each report.
-                progress: seeker.pressed ? seeker.preview
-                          : backend.duration <= 0 ? 0
-                          : (backend.playing && backend.spectrum.clock >= 0 ? backend.spectrum.clock
-                                                                            : backend.position) / backend.duration
-                // The theme's text colour throughout, quieter by opacity.
-                color: theme.foreground
-                dimColor: Qt.alpha(theme.foreground, 0.5)
-                accent: theme.accent
-                prism: 0.3
-                hueSpan: 0.25
-                hueOffset: stage.hue
-                tipHue: 0.1
-                live: backend.spectrum.levels
-                energy: backend.spectrum.beat
-                radius: stage.rest
-                reach: Math.max(0, Math.min(stage.buttonSize * 0.5, (stage.side / 2 - stage.rest - 16) / 1.85))
-                opacity: backend.playlist.count > 0 ? 1 : 0.35
-                Behavior on opacity { NumberAnimation { duration: 250 } }
-            }
-
-            // The ring is the seek bar: press or drag on it to go there.
-            MouseArea {
-                id: seeker
-                anchors.fill: ring
-                enabled: backend.currentIndex >= 0 && backend.duration > 0
-                hoverEnabled: true
-                cursorShape: containsMouse && onRing(mouseX, mouseY) ? Qt.PointingHandCursor : Qt.ArrowCursor
-                property real preview: 0
-
-                function onRing(x, y) {
-                    const distance = Math.hypot(x - width / 2, y - height / 2)
-                    return distance >= stage.rest - 10 && distance <= stage.rest + ring.reach + 16
-                }
-                // Clockwise from the top, 0 to 1.
-                function fraction(x, y) {
-                    const angle = Math.atan2(x - width / 2, -(y - height / 2))
-                    return (angle < 0 ? angle + 2 * Math.PI : angle) / (2 * Math.PI)
-                }
-                onPressed: (mouse) => {
-                    if (!onRing(mouse.x, mouse.y)) {
-                        mouse.accepted = false
-                        return
+                    // A track without a beat just drifts.
+                    property real drift: 0
+                    NumberAnimation on drift {
+                        from: 0; to: 360; duration: 120000
+                        loops: Animation.Infinite
+                        running: true
+                        paused: !backend.playing || backend.spectrum.hasRhythm
                     }
-                    preview = fraction(mouse.x, mouse.y)
+                    // Half a step back, so the one sits exactly at 12 o'clock;
+                    // across the window, under the button.
+                    shift: ((backend.spectrum.hasRhythm
+                             ? (backend.spectrum.beatPosition % 32 + 32) % 32 / 32 * 360 : drift) - 180 / 128) / 360
+                           + (horizontal ? 0.5 : 0)
                 }
-                onPositionChanged: (mouse) => { if (pressed) preview = fraction(mouse.x, mouse.y) }
-                onReleased: backend.seek(Math.round(preview * backend.duration))
+
+                // The moment: what's heard right now, bass to treble and back,
+                // drifting the other way, very slowly.
+                WaveRing {
+                    id: outerDisc
+                    anchors.centerIn: parent
+                    // Out past the dial's waves, toward the window's edge; in a
+                    // small window it may run past it.
+                    readonly property real inner: disc.inner + disc.reach * 0.6
+                                                  + (horizontal ? 0 : stage.band * 0.25)
+                    horizontal: stage.horizontal
+                    width: horizontal ? stage.lineWidth : 2 * (inner + reach + 8)
+                    height: horizontal ? stage.height : width
+                    radius: inner
+                    // Slim: a fine fringe round everything.
+                    reach: horizontal ? ring.reach * 0.4 : stage.band * 0.18
+                    lineWidth: 1
+                    ticks: 192
+                    levels: {
+                        const bands = backend.spectrum.levels
+                        const mirrored = []
+                        for (let i = 0; i < bands.length; ++i)
+                            mirrored.push(bands[i])
+                        for (let i = bands.length - 1; i >= 0; --i)
+                            mirrored.push(bands[i])
+                        return mirrored
+                    }
+                    progress: 0
+                    dimColor: theme.foreground
+                    accent: theme.accent
+                    prism: 0.85
+                    patches: 2
+                    hueSpan: 1
+                    hueOffset: stage.hue
+                    tipHue: 0.2
+                    opacity: backend.playlist.count > 0 ? 0.4 : 0
+                    Behavior on opacity { NumberAnimation { duration: 400 } }
+
+                    property real turn: 0
+                    shift: turn
+                    NumberAnimation on turn {
+                        from: 1
+                        to: 0
+                        duration: 240000
+                        loops: Animation.Infinite
+                        running: true
+                        paused: !backend.playing
+                    }
+                }
+
+                // The whole track around the button, lit up as far as it has played.
+                WaveRing {
+                    id: ring
+                    anchors.centerIn: parent
+                    // Only as big as the ring can get: it's redrawn every frame.
+                    // Across the window, the track parts round the button.
+                    horizontal: stage.horizontal
+                    gap: horizontal ? Math.round(stage.buttonSize * 0.46) + 40 : 0
+                    lineWidth: horizontal ? 3 : 0
+                    width: horizontal ? stage.lineWidth : Math.min(stage.side, 2 * (stage.rest + reach * (1.25 + 0.6) + 12))
+                    height: horizontal ? stage.height : width
+                    levels: backend.waveform.levels
+                    // From the analyser's smooth clock while playing, so the
+                    // playhead glides rather than stepping with each report.
+                    progress: seeker.pressed ? seeker.preview
+                              : backend.duration <= 0 ? 0
+                              : (backend.playing && backend.spectrum.clock >= 0 ? backend.spectrum.clock
+                                                                                : backend.position) / backend.duration
+                    // The theme's text colour throughout, quieter by opacity.
+                    color: theme.foreground
+                    dimColor: Qt.alpha(theme.foreground, 0.5)
+                    accent: theme.accent
+                    prism: 0.3
+                    hueSpan: 0.25
+                    hueOffset: stage.hue
+                    tipHue: 0.1
+                    live: backend.spectrum.levels
+                    energy: backend.spectrum.beat
+                    radius: stage.rest
+                    reach: horizontal ? Math.max(0, Math.min(stage.buttonSize * 0.42, stage.height * 0.12))
+                                      : Math.max(0, Math.min(stage.buttonSize * 0.5, (stage.side / 2 - stage.rest - 16) / 1.85))
+                    opacity: backend.playlist.count > 0 ? 1 : 0.35
+                    Behavior on opacity { NumberAnimation { duration: 250 } }
+                }
+
+                // The ring is the seek bar: press or drag on it to go there.
+                MouseArea {
+                    id: seeker
+                    anchors.fill: ring
+                    enabled: backend.currentIndex >= 0 && backend.duration > 0
+                    hoverEnabled: true
+                    cursorShape: containsMouse && ring.alongAt(mouseX, mouseY) >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    property real preview: 0
+
+                    onPressed: (mouse) => {
+                        const along = ring.alongAt(mouse.x, mouse.y)
+                        if (along < 0) {
+                            mouse.accepted = false
+                            return
+                        }
+                        preview = along
+                    }
+                    onPositionChanged: (mouse) => { if (pressed) preview = ring.alongAt(mouse.x, mouse.y, true) }
+                    onReleased: backend.seek(Math.round(preview * backend.duration))
+                }
+            }
+
+            // Without a visualization, a plain circle round the button, the
+            // theme's text colour with two small patches of hue turning
+            // slowly round with the wheel.
+            Shape {
+                id: halo
+                anchors.centerIn: parent
+                readonly property real outer: stage.rest
+                readonly property real thickness: 2
+                readonly property color tint: {
+                    const hue = (Math.max(0, theme.accent.hsvHue) + stage.hue) % 1
+                    return Qt.tint(theme.foreground, Qt.hsva(hue, 0.72, 1, 0.75))
+                }
+                width: 2 * outer
+                height: width
+                visible: stage.none
+                opacity: stage.fade * (backend.playlist.count > 0 ? 0.55 : 0.25)
+                preferredRendererType: Shape.CurveRenderer
+
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillRule: ShapePath.OddEvenFill
+                    fillGradient: ConicalGradient {
+                        centerX: halo.outer
+                        centerY: halo.outer
+                        angle: stage.hue * 360
+                        GradientStop { position: 0.0; color: theme.foreground }
+                        GradientStop { position: 0.12; color: halo.tint }
+                        GradientStop { position: 0.3; color: theme.foreground }
+                        GradientStop { position: 0.55; color: theme.foreground }
+                        GradientStop { position: 0.66; color: halo.tint }
+                        GradientStop { position: 0.8; color: theme.foreground }
+                        GradientStop { position: 1.0; color: theme.foreground }
+                    }
+                    // A ring: the outer circle with the inner one cut out.
+                    PathAngleArc {
+                        centerX: halo.outer; centerY: halo.outer
+                        radiusX: halo.outer; radiusY: halo.outer
+                        startAngle: 0; sweepAngle: 360
+                    }
+                    PathMove { x: halo.outer + halo.outer - halo.thickness; y: halo.outer }
+                    PathAngleArc {
+                        centerX: halo.outer; centerY: halo.outer
+                        radiusX: halo.outer - halo.thickness; radiusY: halo.outer - halo.thickness
+                        startAngle: 0; sweepAngle: 360
+                        moveToStart: false
+                    }
+                }
             }
 
             // Just the icon: the ring is the button's edge.
@@ -295,6 +407,23 @@ ApplicationWindow {
                         Behavior on color { ColorAnimation { duration: 120 } }
                     }
                 }
+            }
+
+            // Faint in the corners above the bar: how the music is drawn,
+            // and about Hay.
+            GhostButton {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.margins: 8
+                iconPath: [Icons.radial, Icons.horizontal, Icons.hidden][backend.visualization]
+                onClicked: backend.cycleVisualization()
+            }
+            GhostButton {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 8
+                iconPath: Icons.info
+                onClicked: win.aboutVisible = true
             }
         }
 
@@ -378,9 +507,9 @@ ApplicationWindow {
             }
         }
 
-        HelpOverlay {
+        AboutOverlay {
             anchors.fill: parent
-            visible: win.helpVisible
+            visible: win.aboutVisible
         }
     }
 }

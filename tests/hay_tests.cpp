@@ -12,6 +12,7 @@
 #include "theme.h"
 #include "translator.h"
 #include "waveform.h"
+#include "wavering.h"
 
 namespace {
 class FakePicker : public FilePicker {
@@ -208,6 +209,7 @@ private slots:
             backend.setShuffle(true);
             backend.setRepeat(Backend::RepeatOne);
             backend.setPlaylistHeight(0.5);
+            backend.setVisualization(Backend::Horizontal);
         }
         QVERIFY(QFile::exists(dir.filePath("state/session.json")));
 
@@ -218,7 +220,57 @@ private slots:
         QVERIFY(backend.shuffle());
         QCOMPARE(backend.repeat(), int(Backend::RepeatOne));
         QCOMPARE(backend.playlistHeight(), 0.5);
+        QCOMPARE(backend.visualization(), int(Backend::Horizontal));
         QVERIFY(!backend.playing());
+    }
+
+    void visualizationCyclesRound()
+    {
+        QTemporaryDir dir;
+        Backend backend(dir.filePath("state"), dir.filePath("cache"), nullptr, nullptr, kNoTool, kNoTool);
+        QCOMPARE(backend.visualization(), int(Backend::Radial));
+        backend.cycleVisualization();
+        QCOMPARE(backend.visualization(), int(Backend::Horizontal));
+        backend.cycleVisualization();
+        QCOMPARE(backend.visualization(), int(Backend::NoVisualization));
+        backend.cycleVisualization();
+        QCOMPARE(backend.visualization(), int(Backend::Radial));
+        backend.setVisualization(7);
+        QCOMPARE(backend.visualization(), int(Backend::NoVisualization));
+    }
+
+    void ringFindsWhereAPointIsAlongIt()
+    {
+        WaveRing ring;
+        ring.setSize(QSizeF(200, 200));
+        ring.setRadius(50);
+        ring.setReach(30);
+        // Round: clockwise from the top, and nothing off the ticks.
+        QCOMPARE(ring.alongAt(100, 40), 0.0);
+        QCOMPARE(ring.alongAt(160, 100), 0.25);
+        QCOMPARE(ring.alongAt(100, 160), 0.5);
+        QCOMPARE(ring.alongAt(100, 100), -1.0);
+        QCOMPARE(ring.alongAt(100, 100, true), 0.5);
+        ring.setShift(0.25);
+        QCOMPARE(ring.alongAt(160, 100), 0.0);
+
+        // Along a line with room for the button in the middle: the track
+        // closes up either side of it.
+        ring.setShift(0);
+        ring.setHorizontal(true);
+        ring.setLineWidth(4);
+        ring.setRadius(2);
+        ring.setSize(QSizeF(208, 100));
+        ring.setGap(100);
+        // 4 px margins, 50 px of track either side of the gap.
+        QCOMPARE(ring.alongAt(4, 50), 0.0);
+        QCOMPARE(ring.alongAt(29, 50), 0.25);
+        QCOMPARE(ring.alongAt(154, 50), 0.5);
+        QCOMPARE(ring.alongAt(179, 50), 0.75);
+        QCOMPARE(ring.alongAt(204, 50), 1.0);
+        QCOMPARE(ring.alongAt(100, 50), -1.0);            // the button
+        QCOMPARE(ring.alongAt(29, 0), -1.0);              // above the ticks
+        QCOMPARE(ring.alongAt(29, 0, true), 0.25);
     }
 
     void volumeStaysInRange()

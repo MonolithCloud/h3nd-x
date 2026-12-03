@@ -177,6 +177,70 @@ QColor WaveRing::prismatic(const QColor &color, qreal along, qreal extraHue) con
     return mix(color, vivid, strength);
 }
 
+void WaveRing::setHorizontal(bool horizontal) {
+    if (horizontal == m_horizontal)
+        return;
+    m_horizontal = horizontal;
+    emit horizontalChanged();
+    update();
+}
+
+void WaveRing::setGap(qreal gap) {
+    if (assign(m_gap, qMax(0.0, gap))) { emit shapeChanged(); update(); }
+}
+
+void WaveRing::setShift(qreal shift) {
+    if (assign(m_shift, shift)) { emit shapeChanged(); update(); }
+}
+
+qreal WaveRing::lineMargin() const {
+    return thickness();
+}
+
+qreal WaveRing::lineLength() const {
+    return qMax(0.0, width() - 2 * lineMargin() - m_gap);
+}
+
+qreal WaveRing::lineX(qreal along) const {
+    return lineMargin() + along * lineLength() + (m_gap > 0 && along >= 0.5 ? m_gap : 0);
+}
+
+qreal WaveRing::alongAt(qreal x, qreal y, bool anywhere) const {
+    qreal along = 0;
+    if (m_horizontal) {
+        if (!anywhere && std::abs(y - height() / 2) > m_radius + m_reach + 16)
+            return -1;
+        const qreal length = lineLength();
+        if (length <= 0)
+            return -1;
+        qreal at = x - lineMargin();
+        if (!anywhere && (at < -8 || at > length + m_gap + 8))
+            return -1;
+        if (m_gap > 0 && at >= length / 2) {
+            if (at < length / 2 + m_gap) {
+                // In the middle, where the button is.
+                if (!anywhere)
+                    return -1;
+                at = at < length / 2 + m_gap / 2 ? length / 2 : length / 2 + m_gap;
+            }
+            at -= m_gap;
+        }
+        along = qBound(0.0, at / length, 1.0);
+    } else {
+        const qreal dx = x - width() / 2, dy = y - height() / 2;
+        const qreal distance = std::hypot(dx, dy);
+        if (!anywhere && (distance < m_radius - 10 || distance > m_radius + m_reach + 16))
+            return -1;
+        // Clockwise from the top.
+        const qreal angle = std::atan2(dx, -dy);
+        along = (angle < 0 ? angle + 2 * M_PI : angle) / (2 * M_PI);
+    }
+    // Wrapped only when the shift moves it past an end, so the far end of
+    // a line stays the end of the track rather than its start.
+    along -= m_shift;
+    return along < 0 || along > 1 ? along - std::floor(along) : along;
+}
+
 void WaveRing::setTicks(int ticks) {
     if (ticks == m_ticks)
         return;
@@ -190,7 +254,8 @@ int WaveRing::tickCount() const {
         return m_ticks;
     // Evenly spaced dots, a little more than two widths apart.
     const qreal spacing = thickness() * 2.3;
-    return qBound(48, int(2 * M_PI * m_radius / spacing), 360);
+    const qreal length = m_horizontal ? lineLength() : 2 * M_PI * m_radius;
+    return qBound(48, int(length / spacing), 360);
 }
 
 QVector<WaveRing::Stroke> WaveRing::strokes() const {
@@ -211,7 +276,7 @@ QVector<WaveRing::Stroke> WaveRing::strokes() const {
     const qreal span = qMax(6.0, count / 7.0);
 
     QVector<Stroke> strokes;
-    strokes.reserve(count * 2);
+    strokes.reserve(count * (m_horizontal ? 4 : 2));
     for (int i = 0; i < count; ++i) {
         // The loudest moment in this tick's slice of the track.
         qreal level = 0;
@@ -251,24 +316,38 @@ QVector<WaveRing::Stroke> WaveRing::strokes() const {
             color = mix(m_dimColor, mix(aged, m_accent, std::pow(tail, 1.5)), fill);
         }
 
-        const qreal angle = -M_PI / 2 + 2 * M_PI * (i + 0.5) / count;
-        const QPointF direction(std::cos(angle), std::sin(angle));
+        const qreal along = (i + 0.5) / count;
+        // Where the tick stands and which way it reaches: out from the
+        // centre round a circle, or up and down from a point on the line.
+        QPointF origin = centre;
+        QPointF directions[2];
+        int reaches = 1;
+        if (m_horizontal) {
+            const qreal moved = along + m_shift;
+            origin = QPointF(lineX(moved - std::floor(moved)), centre.y());
+            directions[0] = QPointF(0, -1);
+            directions[1] = QPointF(0, 1);
+            reaches = 2;
+        } else {
+            const qreal angle = -M_PI / 2 + 2 * M_PI * (along + m_shift);
+            directions[0] = QPointF(std::cos(angle), std::sin(angle));
+        }
         // A hair of length, so a silent tick is still a round dot.
         const qreal body = 0.01 + m_reach * qMin(MaxBody, level * breath);
         // Leaning toward the ring's hues, the tip a little further round the
         // wheel than the base, so each tick is a small gradient.
-        const qreal along = (i + 0.5) / count;
-        strokes.append({centre + direction * radius, centre + direction * (radius + body),
-                        prismatic(color, along), faded(prismatic(color, along, m_tipHue))});
-
+        const QColor base = prismatic(color, along), tip = faded(prismatic(color, along, m_tipHue));
         // What's heard right now shoots out past the track's shape.
         const qreal burst = m_reach * BurstShare * std::sqrt(heard) * falloff;
-        if (burst > 0.5) {
-            QColor spark = m_accent;
-            spark.setAlphaF(qMin(1.0, 0.35 + falloff));
-            const qreal gap = thickness * 1.6;
-            strokes.append({centre + direction * (radius + body + gap),
-                            centre + direction * (radius + body + gap + burst), spark, faded(spark)});
+        QColor spark = m_accent;
+        spark.setAlphaF(qMin(1.0, 0.35 + falloff));
+        const qreal gap = thickness * 1.6;
+        for (int r = 0; r < reaches; ++r) {
+            const QPointF &direction = directions[r];
+            strokes.append({origin + direction * radius, origin + direction * (radius + body), base, tip});
+            if (burst > 0.5)
+                strokes.append({origin + direction * (radius + body + gap),
+                                origin + direction * (radius + body + gap + burst), spark, faded(spark)});
         }
     }
     return strokes;
