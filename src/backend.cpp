@@ -158,6 +158,15 @@ void Backend::setVolume(double volume) {
     scheduleSave();
 }
 
+void Backend::setPlaylistHeight(double fraction) {
+    fraction = qBound(0.0, fraction, 1.0);
+    if (qFuzzyCompare(fraction + 1, m_playlistHeight + 1))
+        return;
+    m_playlistHeight = fraction;
+    emit playlistHeightChanged();
+    scheduleSave();
+}
+
 void Backend::setMuted(bool muted) {
     if (muted == m_muted)
         return;
@@ -604,6 +613,7 @@ void Backend::save() {
         {"muted", m_muted},
         {"shuffle", m_shuffle},
         {"repeat", m_repeat},
+        {"playlistHeight", m_playlistHeight},
     };
 
     // QSaveFile writes beside the session and renames over it, so a crash
@@ -640,6 +650,7 @@ void Backend::load() {
     m_muted = root.value("muted").toBool();
     m_shuffle = root.value("shuffle").toBool();
     m_repeat = qBound(int(RepeatOff), root.value("repeat").toInt(), int(RepeatOne));
+    m_playlistHeight = qBound(0.0, root.value("playlistHeight").toDouble(0.75), 1.0);
     m_playlist.setTracks(tracks);
 
     const int current = root.value("current").toInt(-1);

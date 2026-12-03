@@ -14,8 +14,19 @@ Rectangle {
     property bool expanded: false
     // Music is being dragged over the window.
     property bool dropping: false
-    // How tall the bar may grow, opened.
-    property real openHeight: 400
+    // The room above the bar's bottom edge, usually the window's height.
+    property real availableHeight: 600
+    // Dragging the top edge stops this far short of the window's top, so
+    // grabbing it never catches the window's own edge.
+    readonly property int edgeGap: 24
+    // And never lower than the header and a few rows above the bar.
+    readonly property real minOpenHeight: closedHeight + 120
+    readonly property real maxOpenHeight: Math.max(minOpenHeight, availableHeight - edgeGap)
+    // How much of the room the opened playlist takes, kept with the session.
+    readonly property real openHeight: Math.max(minOpenHeight,
+            Math.min(maxOpenHeight, availableHeight * backend.playlistHeight))
+    // The top edge is being dragged.
+    property bool resizing: false
     readonly property alias list: list
     readonly property int closedHeight: 52
 
@@ -36,7 +47,10 @@ Rectangle {
     }
 
     height: expanded ? openHeight : closedHeight
-    Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+    Behavior on height {
+        enabled: !bar.resizing
+        NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+    }
     // Closed, the bar is part of the player; opened, it's a darker sheet the
     // player shows faintly through.
     color: expanded ? Qt.alpha(theme.sunken, 0.88) : theme.background
@@ -56,9 +70,43 @@ Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        height: bar.dropping ? 2 : 1
+        height: bar.dropping || edge.containsMouse || bar.resizing ? 2 : 1
         color: theme.accent
         z: 1
+    }
+
+    // Opened, the top edge is a handle: drag it to see more or less of the
+    // playlist; a double-click puts it back.
+    MouseArea {
+        id: edge
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 8
+        z: 2
+        enabled: bar.expanded
+        hoverEnabled: true
+        preventStealing: true
+        cursorShape: Qt.SizeVerCursor
+
+        property real startY: 0
+        property real startHeight: 0
+
+        onPressed: (mouse) => {
+            startY = mapToItem(null, mouse.x, mouse.y).y
+            startHeight = bar.height
+            bar.resizing = true
+        }
+        onPositionChanged: (mouse) => {
+            if (!pressed || bar.availableHeight <= 0)
+                return
+            const h = startHeight + startY - mapToItem(null, mouse.x, mouse.y).y
+            backend.playlistHeight = Math.max(bar.minOpenHeight, Math.min(bar.maxOpenHeight, h))
+                                     / bar.availableHeight
+        }
+        onReleased: bar.resizing = false
+        onCanceled: bar.resizing = false
+        onDoubleClicked: backend.playlistHeight = 0.75
     }
 
     onExpandedChanged: if (expanded) select(backend.currentIndex)

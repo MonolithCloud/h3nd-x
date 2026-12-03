@@ -88,18 +88,21 @@ Item {
             }
         }
 
-        TransportButton {
-            visible: hover.hovered
-            size: 28
-            iconPath: Icons.close
-            onClicked: backend.removeAt(row.index)
-        }
-
         Text {
             text: Icons.clock(row.duration)
             color: theme.muted
             font.pixelSize: 13
             font.features: { "tnum": 1 }
+        }
+
+        // Last in the row, and its place kept while hidden, so the time
+        // doesn't jump when the pointer comes by.
+        TransportButton {
+            opacity: hover.hovered ? 1 : 0
+            enabled: hover.hovered
+            size: 28
+            iconPath: Icons.close
+            onClicked: backend.removeAt(row.index)
         }
     }
 }

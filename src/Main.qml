@@ -300,9 +300,9 @@ ApplicationWindow {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            // Opened, it lies over most of the window, leaving the top of
-            // the ring in view.
-            openHeight: Math.max(closedHeight + 120, Math.min(parent.height - 80, parent.height * 0.75))
+            // Opened, it lies over the window as far as its top edge has
+            // been dragged.
+            availableHeight: parent.height
             dropping: drop.containsDrag
         }
 

@@ -39,6 +39,8 @@ class Backend : public QObject {
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY volumeChanged)
     Q_PROPERTY(bool shuffle READ shuffle WRITE setShuffle NOTIFY modeChanged)
     Q_PROPERTY(int repeat READ repeat WRITE setRepeat NOTIFY modeChanged)
+    // How much of the window the opened playlist covers, from 0 to 1.
+    Q_PROPERTY(double playlistHeight READ playlistHeight WRITE setPlaylistHeight NOTIFY playlistHeightChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -69,6 +71,7 @@ public:
     bool muted() const { return m_muted; }
     bool shuffle() const { return m_shuffle; }
     int repeat() const { return m_repeat; }
+    double playlistHeight() const { return m_playlistHeight; }
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
     QString error() const { return m_error; }
@@ -77,6 +80,7 @@ public:
     void setMuted(bool muted);
     void setShuffle(bool shuffle);
     void setRepeat(int repeat);
+    void setPlaylistHeight(double fraction);
 
     Q_INVOKABLE void addFiles();
     Q_INVOKABLE void addFolder();
@@ -116,6 +120,7 @@ signals:
     void durationChanged();
     void volumeChanged();
     void modeChanged();
+    void playlistHeightChanged();
     void historyChanged();
     void errorChanged();
     // A jump in position the listener didn't get by playing (for MPRIS).
@@ -157,6 +162,7 @@ private:
     bool m_muted = false;
     bool m_shuffle = false;
     int m_repeat = RepeatOff;
+    double m_playlistHeight = 0.75;
     QVector<int> m_order;
     QVector<Snapshot> m_undo;
     QVector<Snapshot> m_redo;

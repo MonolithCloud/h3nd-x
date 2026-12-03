@@ -207,6 +207,7 @@ private slots:
             backend.setVolume(0.4);
             backend.setShuffle(true);
             backend.setRepeat(Backend::RepeatOne);
+            backend.setPlaylistHeight(0.5);
         }
         QVERIFY(QFile::exists(dir.filePath("state/session.json")));
 
@@ -216,6 +217,7 @@ private slots:
         QCOMPARE(backend.volume(), 0.4);
         QVERIFY(backend.shuffle());
         QCOMPARE(backend.repeat(), int(Backend::RepeatOne));
+        QCOMPARE(backend.playlistHeight(), 0.5);
         QVERIFY(!backend.playing());
     }
 
