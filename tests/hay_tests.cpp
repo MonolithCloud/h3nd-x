@@ -273,6 +273,59 @@ private slots:
         QCOMPARE(ring.alongAt(29, 0, true), 0.25);
     }
 
+    void spectrumRestsWhenNothingShowsIt()
+    {
+        Spectrum spectrum;
+        spectrum.setPlaying(true);
+        QVector<float> tone(Spectrum::WindowSize * 2);
+        for (int i = 0; i < tone.size(); ++i)
+            tone[i] = 0.8f * float(std::sin(2 * M_PI * 220 * i / 48000.0));
+        const auto loudest = [&] {
+            qreal top = 0;
+            for (qreal level : spectrum.levels())
+                top = qMax(top, level);
+            return top;
+        };
+
+        // Listening, a tone shows up in the levels.
+        spectrum.push(tone.constData(), int(tone.size()), 48000);
+        QTRY_VERIFY_WITH_TIMEOUT(loudest() > 0.1, 1000);
+
+        // Switched off, the levels drop at once and stay down.
+        QSignalSpy toggled(&spectrum, &Spectrum::activeChanged);
+        spectrum.setActive(false);
+        QCOMPARE(toggled.count(), 1);
+        QVERIFY(!spectrum.listening());
+        QCOMPARE(loudest(), 0.0);
+        spectrum.push(tone.constData(), int(tone.size()), 48000);
+        QTest::qWait(150);
+        QCOMPARE(loudest(), 0.0);
+
+        // Hidden counts as off too, whatever active says.
+        spectrum.setActive(true);
+        QVERIFY(spectrum.listening());
+        spectrum.setHidden(true);
+        QVERIFY(!spectrum.listening());
+        spectrum.setHidden(false);
+        spectrum.push(tone.constData(), int(tone.size()), 48000);
+        QTRY_VERIFY_WITH_TIMEOUT(loudest() > 0.1, 1000);
+    }
+
+    void phraseStaysInRangeAndSwellsWithLoudness()
+    {
+        qreal quiet = 0, loud = 0;
+        for (int i = 0; i < 128; ++i) {
+            const qreal soft = WaveRing::phraseLevel(i, 128, 3.7, 0);
+            const qreal full = WaveRing::phraseLevel(i, 128, 3.7, 1);
+            QVERIFY(soft >= 0.1 && soft <= 1);
+            QVERIFY(full >= soft);
+            quiet += soft;
+            loud += full;
+        }
+        QVERIFY(loud > quiet * 1.5);
+        QCOMPARE(WaveRing::phraseLevel(0, 0, 0, 0), 0.0);
+    }
+
     void volumeStaysInRange()
     {
         QTemporaryDir dir;

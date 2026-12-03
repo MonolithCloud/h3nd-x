@@ -241,6 +241,45 @@ qreal WaveRing::alongAt(qreal x, qreal y, bool anywhere) const {
     return along < 0 || along > 1 ? along - std::floor(along) : along;
 }
 
+void WaveRing::setMirror(bool mirror) {
+    if (mirror == m_mirror)
+        return;
+    m_mirror = mirror;
+    emit levelsChanged();
+    update();
+}
+
+void WaveRing::setPhrase(bool phrase) {
+    if (phrase == m_phrase)
+        return;
+    m_phrase = phrase;
+    emit levelsChanged();
+    update();
+}
+
+void WaveRing::setBeats(qreal beats) {
+    if (assign(m_beats, beats)) { emit levelsChanged(); update(); }
+}
+
+void WaveRing::setLoudness(qreal loudness) {
+    if (assign(m_loudness, loudness)) { emit levelsChanged(); update(); }
+}
+
+qreal WaveRing::phraseLevel(int i, int count, qreal beats, qreal loudness) {
+    if (count <= 0)
+        return 0;
+    // Steps run counterclockwise, so turning clockwise brings each one
+    // round in order.
+    const int step = (count - i) % count;
+    const qreal rhythm = step % 16 == 0 ? 1 : step % 4 == 0 ? 0.55 : step % 2 == 0 ? 0.3 : 0.18;
+    const qreal swell = 0.45 + 0.55 * loudness;
+    const qreal angle = 2 * M_PI * i / count;
+    const qreal wave = (0.5 + 0.5 * std::sin(3 * angle - beats * 0.6))
+                     * (0.55 + 0.45 * std::sin(5 * angle + beats * 0.35));
+    // The wave carries the shape; the rhythm only accents it.
+    return qMin(1.0, 0.1 + 0.9 * wave * swell * (0.5 + 0.5 * rhythm));
+}
+
 void WaveRing::setTicks(int ticks) {
     if (ticks == m_ticks)
         return;
@@ -264,7 +303,10 @@ QVector<WaveRing::Stroke> WaveRing::strokes() const {
     const int count = tickCount();
     if (count <= 0)
         return {};
-    const qsizetype n = m_levels.size();
+    // Mirrored, the levels count twice: there and back.
+    const qsizetype stored = m_levels.size();
+    const qsizetype n = m_mirror ? 2 * stored : stored;
+    const auto levelAt = [&](qsizetype j) { return m_levels[j < stored ? j : n - 1 - j]; };
     const qsizetype bands = m_live.size();
 
     // The bars punch out on every beat and settle back between them; the
@@ -280,11 +322,13 @@ QVector<WaveRing::Stroke> WaveRing::strokes() const {
     for (int i = 0; i < count; ++i) {
         // The loudest moment in this tick's slice of the track.
         qreal level = 0;
-        if (n > 0) {
+        if (m_phrase) {
+            level = phraseLevel(i, count, m_beats, m_loudness);
+        } else if (n > 0) {
             const qsizetype first = i * n / count;
             const qsizetype last = qMax(first + 1, (i + 1) * n / count);
             for (qsizetype j = first; j < last && j < n; ++j)
-                level = qMax(level, m_levels[j]);
+                level = qMax(level, levelAt(j));
         }
 
         // Ticks from the playhead along the track, not round the ring: the

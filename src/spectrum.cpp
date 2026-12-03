@@ -28,6 +28,9 @@ Spectrum::Spectrum(QObject *parent)
 }
 
 void Spectrum::push(const QAudioBuffer &buffer) {
+    // Nothing shows it: not even the mixing down.
+    if (!listening())
+        return;
     const QAudioFormat format = buffer.format();
     const int channels = format.channelCount();
     const int frames = buffer.frameCount();
@@ -54,6 +57,8 @@ void Spectrum::push(const QAudioBuffer &buffer) {
 }
 
 void Spectrum::push(const float *samples, int count, int sampleRate) {
+    if (!listening())
+        return;
     if (sampleRate > 0)
         m_sampleRate = sampleRate;
     m_latestStart = m_arrived;
@@ -79,8 +84,44 @@ void Spectrum::setPlaying(bool playing) {
     if (!playing)
         m_target.fill(0.0);
     // Keeps running while the ring relaxes; tick() stops it once it's flat.
-    if (!m_timer.isActive())
+    if (listening() && !m_timer.isActive())
         m_timer.start();
+}
+
+void Spectrum::setActive(bool active) {
+    if (active == m_active)
+        return;
+    const bool was = listening();
+    m_active = active;
+    emit activeChanged();
+    applyListening(was);
+}
+
+void Spectrum::setHidden(bool hidden) {
+    if (hidden == m_hidden)
+        return;
+    const bool was = listening();
+    m_hidden = hidden;
+    applyListening(was);
+}
+
+void Spectrum::applyListening(bool was) {
+    const bool now = listening();
+    if (now == was)
+        return;
+    emit listeningChanged();
+    if (now) {
+        // What arrived before it stopped is long gone: start afresh.
+        reset();
+        if (m_playing)
+            m_timer.start();
+        return;
+    }
+    m_timer.stop();
+    reset();
+    m_pulse = 0;
+    m_levels.fill(0.0);
+    emit levelsChanged();
 }
 
 void Spectrum::reset() {

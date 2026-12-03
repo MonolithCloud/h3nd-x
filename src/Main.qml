@@ -124,6 +124,12 @@ ApplicationWindow {
                 target: backend
                 function onVisualizationChanged() { switchOver.restart() }
             }
+            // With nothing drawn, nothing needs to listen to the music.
+            Binding {
+                target: backend.spectrum
+                property: "active"
+                value: !stage.none
+            }
             SequentialAnimation {
                 id: switchOver
                 NumberAnimation { target: stage; property: "fade"; to: 0; duration: 140; easing.type: Easing.InQuad }
@@ -180,27 +186,12 @@ ApplicationWindow {
                     lineWidth: 1.5
                     // Sixteenths: 8 bars × 4 beats × 4.
                     ticks: 128
-                    // Where in time the waves are: beats, or a slow drift without any.
-                    readonly property real beats: backend.spectrum.hasRhythm ? backend.spectrum.beatPosition
-                                                                             : drift / 360 * 32
-                    readonly property real loudness: backend.waveform.levelAt(ring.progress)
-                    // Steps run counterclockwise, so turning clockwise brings each
-                    // one round in order.
-                    levels: {
-                        const steps = []
-                        const swell = 0.45 + 0.55 * loudness
-                        for (let i = 0; i < 128; ++i) {
-                            const step = (128 - i) % 128
-                            const rhythm = step % 16 === 0 ? 1 : step % 4 === 0 ? 0.55
-                                         : step % 2 === 0 ? 0.3 : 0.18
-                            const angle = 2 * Math.PI * i / 128
-                            const wave = (0.5 + 0.5 * Math.sin(3 * angle - beats * 0.6))
-                                       * (0.55 + 0.45 * Math.sin(5 * angle + beats * 0.35))
-                            // The wave carries the shape; the rhythm only accents it.
-                            steps.push(Math.min(1, 0.1 + 0.9 * wave * swell * (0.5 + 0.5 * rhythm)))
-                        }
-                        return steps
-                    }
+                    // The ring works the phrase out itself, from where in time the
+                    // waves are (beats, or a slow drift without any) and how
+                    // loud the track is here.
+                    phrase: true
+                    beats: backend.spectrum.hasRhythm ? backend.spectrum.beatPosition : drift / 360 * 32
+                    loudness: backend.waveform.levelAt(ring.progress)
                     progress: 0
                     // Monochrome, with a little colour drifting through.
                     dimColor: theme.foreground
@@ -220,7 +211,7 @@ ApplicationWindow {
                         from: 0; to: 360; duration: 120000
                         loops: Animation.Infinite
                         running: true
-                        paused: !backend.playing || backend.spectrum.hasRhythm
+                        paused: !backend.playing || backend.spectrum.hasRhythm || stage.none
                     }
                     // Half a step back, so the one sits exactly at 12 o'clock;
                     // across the window, under the button.
@@ -246,15 +237,8 @@ ApplicationWindow {
                     reach: horizontal ? ring.reach * 0.4 : stage.band * 0.18
                     lineWidth: 1
                     ticks: 192
-                    levels: {
-                        const bands = backend.spectrum.levels
-                        const mirrored = []
-                        for (let i = 0; i < bands.length; ++i)
-                            mirrored.push(bands[i])
-                        for (let i = bands.length - 1; i >= 0; --i)
-                            mirrored.push(bands[i])
-                        return mirrored
-                    }
+                    levels: backend.spectrum.levels
+                    mirror: true
                     progress: 0
                     dimColor: theme.foreground
                     accent: theme.accent
@@ -274,7 +258,7 @@ ApplicationWindow {
                         duration: 240000
                         loops: Animation.Infinite
                         running: true
-                        paused: !backend.playing
+                        paused: !backend.playing || stage.none
                     }
                 }
 

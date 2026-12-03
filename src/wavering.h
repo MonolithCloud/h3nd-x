@@ -50,6 +50,14 @@ class WaveRing : public QQuickItem {
     // How far the ticks have moved on, in turns (round) or widths (along):
     // a turn clockwise, or a width to the right.
     Q_PROPERTY(qreal shift READ shift WRITE setShift NOTIFY shapeChanged)
+    // levels drawn twice, the second time backwards (low, high, low again).
+    Q_PROPERTY(bool mirror READ mirror WRITE setMirror NOTIFY levelsChanged)
+    // Instead of levels, a phrase of eight bars in sixteenths (one tick each):
+    // two waves rolling through it with beats, fuller with loudness (0 to 1),
+    // each bar's one and its beats standing a little taller.
+    Q_PROPERTY(bool phrase READ phrase WRITE setPhrase NOTIFY levelsChanged)
+    Q_PROPERTY(qreal beats READ beats WRITE setBeats NOTIFY levelsChanged)
+    Q_PROPERTY(qreal loudness READ loudness WRITE setLoudness NOTIFY levelsChanged)
 
 public:
     explicit WaveRing(QQuickItem *parent = nullptr);
@@ -72,6 +80,10 @@ public:
     bool horizontal() const { return m_horizontal; }
     qreal gap() const { return m_gap; }
     qreal shift() const { return m_shift; }
+    bool mirror() const { return m_mirror; }
+    bool phrase() const { return m_phrase; }
+    qreal beats() const { return m_beats; }
+    qreal loudness() const { return m_loudness; }
     int patches() const { return m_patches; }
 
     void setLevels(const QList<qreal> &levels);
@@ -93,6 +105,13 @@ public:
     void setHorizontal(bool horizontal);
     void setGap(qreal gap);
     void setShift(qreal shift);
+    void setMirror(bool mirror);
+    void setPhrase(bool phrase);
+    void setBeats(qreal beats);
+    void setLoudness(qreal loudness);
+
+    // How tall tick i of count stands in the phrase; exposed for tests.
+    static qreal phraseLevel(int i, int count, qreal beats, qreal loudness);
 
     // How far along the ring (0 to 1) a point is, or -1 when it isn't on the
     // ticks; anywhere takes any point, for a drag that has wandered off.
@@ -147,4 +166,8 @@ private:
     bool m_horizontal = false;
     qreal m_gap = 0;
     qreal m_shift = 0;
+    bool m_mirror = false;
+    bool m_phrase = false;
+    qreal m_beats = 0;
+    qreal m_loudness = 0;
 };

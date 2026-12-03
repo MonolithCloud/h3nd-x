@@ -48,6 +48,9 @@ class Spectrum : public QObject {
     // whether the track has any.
     Q_PROPERTY(qreal beatPosition READ beatPosition NOTIFY levelsChanged)
     Q_PROPERTY(bool hasRhythm READ hasRhythm NOTIFY levelsChanged)
+    // Whether anything shows what it hears: off, it skips the audio and
+    // stops ticking, and its levels and beat rest at 0.
+    Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
 
 public:
     static constexpr int Bands = 48;
@@ -60,6 +63,13 @@ public:
     qreal clock() const;
     qreal beatPosition() const { return beatPositionAt(m_rhythm, clock()); }
     bool hasRhythm() const { return m_rhythm.isValid(); }
+    bool active() const { return m_active; }
+    void setActive(bool active);
+    // The window can't be seen (minimised, on another workspace): it rests
+    // as if inactive, whatever active says.
+    void setHidden(bool hidden);
+    // Listening and ticking: active and not hidden.
+    bool listening() const { return m_active && !m_hidden; }
 
     void push(const QAudioBuffer &buffer);
     // Mono samples in -1..1; exposed for tests.
@@ -80,9 +90,14 @@ public:
 
 signals:
     void levelsChanged();
+    void activeChanged();
+    // Started or stopped listening (active or hidden changed).
+    void listeningChanged();
 
 private:
     void tick();
+    // Starts or stops listening as active and hidden change.
+    void applyListening(bool was);
 
     QVector<float> m_samples;   // the most recent audio, oldest first
     qint64 m_arrived = 0;       // samples received so far
@@ -101,4 +116,6 @@ private:
     QElapsedTimer m_sincePosition;
     QList<qreal> m_levels;
     QTimer m_timer;
+    bool m_active = true;
+    bool m_hidden = false;
 };

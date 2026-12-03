@@ -32,8 +32,13 @@ Backend::Backend(const QString &stateDirectory, const QString &cacheDirectory, F
       m_playlist(ffprobe),
       m_waveform(cacheDirectory, m_ffmpeg) {
     m_player.setAudioOutput(&m_audio);
-    // A copy of the audio as it plays, for the wave ring; playback doesn't wait on it.
+    // A copy of the audio as it plays, for the wave ring; playback doesn't
+    // wait on it. Unplugged while nothing listens, so the player doesn't
+    // copy every buffer for no one.
     m_player.setAudioBufferOutput(&m_tap);
+    connect(&m_spectrum, &Spectrum::listeningChanged, this, [this] {
+        m_player.setAudioBufferOutput(m_spectrum.listening() ? &m_tap : nullptr);
+    });
     connect(&m_tap, &QAudioBufferOutput::audioBufferReceived, &m_spectrum,
             qOverload<const QAudioBuffer &>(&Spectrum::push));
     connect(&m_player, &QMediaPlayer::playbackStateChanged, &m_spectrum,

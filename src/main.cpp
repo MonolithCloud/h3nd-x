@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QtQml/qqml.h>
 #include <QQuickStyle>
+#include <QQuickWindow>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -16,6 +17,38 @@
 #include "theme.h"
 #include "translator.h"
 #include "wavering.h"
+
+namespace {
+// Rests the analyser while the window can't be seen (minimised, or on
+// another workspace, where the compositor stops asking for frames): there's
+// no one to draw for, so there's no need to listen.
+class ExposureWatcher : public QObject {
+public:
+    ExposureWatcher(QWindow *window, Spectrum *spectrum)
+        : QObject(window), m_window(window), m_spectrum(spectrum) {
+        window->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override {
+        switch (event->type()) {
+        case QEvent::Expose:
+        case QEvent::Show:
+        case QEvent::Hide:
+        case QEvent::WindowStateChange:
+            m_spectrum->setHidden(!m_window->isExposed());
+            break;
+        default:
+            break;
+        }
+        return false;
+    }
+
+private:
+    QWindow *m_window;
+    Spectrum *m_spectrum;
+};
+}
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -58,6 +91,8 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first()))
+        new ExposureWatcher(window, backend.spectrum());
 
     return app.exec();
 }
