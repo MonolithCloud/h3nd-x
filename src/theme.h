@@ -12,7 +12,7 @@ class Theme : public QObject {
     Q_PROPERTY(QString accentForeground READ accentForeground NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
     // The theme's own background and text colours, and shades between them,
-    // so Hay sits in the theme like the rest of the desktop.
+    // so H3nd-X sits in the theme like the rest of the desktop.
     Q_PROPERTY(QColor background READ background NOTIFY changed)
     Q_PROPERTY(QColor foreground READ foreground NOTIFY changed)
     Q_PROPERTY(bool dark READ dark NOTIFY changed)

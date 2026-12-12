@@ -1,9 +1,10 @@
-pkgname=hay
+pkgname=h3nd-x
 pkgver=0.2.0
 pkgrel=1
 pkgdesc='A little music player for Omarchy'
 arch=('x86_64' 'aarch64')
 license=('MIT')
+conflicts=('hay')
 depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-wayland' 'xdg-desktop-portal' 'ffmpeg')
 makedepends=('gcc' 'make')
 source=()
@@ -16,8 +17,8 @@ build() {
 
 package() {
   cd "$startdir/.."
-  install -Dm755 build/hay "$pkgdir/usr/bin/hay"
+  install -Dm755 build/h3nd-x "$pkgdir/usr/bin/h3nd-x"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -Dm644 "$startdir/hay.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/hay.svg"
-  install -Dm644 "$startdir/hay.desktop" "$pkgdir/usr/share/applications/hay.desktop"
+  install -Dm644 "$startdir/h3nd-x.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/h3nd-x.svg"
+  install -Dm644 "$startdir/h3nd-x.desktop" "$pkgdir/usr/share/applications/h3nd-x.desktop"
 }

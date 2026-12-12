@@ -1,11 +1,11 @@
-# Hay
+# H3nd-X
 
 A little music player for [Omarchy](https://omarchy.org). There's a play
 button, the music drawn around it, and a bar along the bottom; everything
 else is a keypress away. It follows your Omarchy theme and language and
 answers the media keys.
 
-![Hay playing a track](docs/screenshot.png)
+![H3nd-X playing a track](docs/screenshot.png)
 
 ## The rings
 
@@ -28,14 +28,14 @@ drawn:
   song as a mirrored waveform the button sits on.
 - **None**: just a thin circle around the button.
 
-The icon in the bottom-right corner, or `?`, shows what Hay is and every
+The icon in the bottom-right corner, or `?`, shows what H3nd-X is and every
 shortcut.
 
 ## Use
 
 - **Add music**: drop files or folders on the window, use the `+` in the
   bar, press `O` for files or `F` for a folder, or start it with
-  `hay ~/Music/Some\ Album`.
+  `h3nd-x ~/Music/Some\ Album`.
 - **The playlist** opens from the bar (the title, or `L`) and slides up over
   the player; drag its top edge to make it taller or shorter. Click a track
   to play it.
@@ -43,10 +43,10 @@ shortcut.
   Omarchy shell) control it.
 - The playlist, the current track and where you were in it, the volume,
   shuffle, repeat, the playlist's height and the visualization are all kept
-  for next time, in `~/.local/state/hay/session.json`. Each track's shape
-  and beat are cached in `~/.cache/hay`.
+  for next time, in `~/.local/state/h3nd-x/session.json`. Each track's shape
+  and beat are cached in `~/.cache/h3nd-x`.
 - Tags are read with `ffprobe` and shapes with `ffmpeg`; your files are
-  never changed. Hay shows no cover art.
+  never changed. H3nd-X shows no cover art.
 
 ## Keys
 
@@ -67,16 +67,16 @@ shortcut.
 | `Shift Delete` | Clear the playlist |
 | `O` / `F` | Add files / add a folder |
 | `Ctrl Z` / `Ctrl Shift Z` | Undo / redo playlist changes |
-| `?` | About Hay, and every shortcut |
+| `?` | About H3nd-X, and every shortcut |
 | `Esc` | Close the overlay or the playlist |
 | `Q` | Quit |
 
 ## Build
 
 ```sh
-bin/build      # build/hay
+bin/build      # build/h3nd-x
 bin/test       # tests, offscreen
-bin/install    # makepkg -fsi, so Hay shows up in the launcher
+bin/install    # makepkg -fsi, so H3nd-X shows up in the launcher
 ```
 
 Needs `qt6-base`, `qt6-declarative`, `qt6-multimedia`, `qt6-wayland`, and

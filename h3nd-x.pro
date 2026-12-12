@@ -1,7 +1,7 @@
 QT += core gui qml quick quickcontrols2 dbus multimedia
 
 CONFIG += c++17 release
-TARGET = hay
+TARGET = h3nd-x
 TEMPLATE = app
 
 HEADERS += \

@@ -89,7 +89,7 @@ PortalFileFilters audioFilters() {
 }
 
 QString portalToken() {
-    return QStringLiteral("hay_%1").arg(QRandomGenerator::global()->generate());
+    return QStringLiteral("h3ndx_%1").arg(QRandomGenerator::global()->generate());
 }
 
 QByteArray portalPathBytes(const QString &path) {

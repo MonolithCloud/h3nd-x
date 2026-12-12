@@ -1,4 +1,4 @@
-// hay — a little music player for Omarchy.
+// h3nd-x — a little music player for Omarchy.
 
 #include <QDir>
 #include <QGuiApplication>
@@ -52,13 +52,13 @@ private:
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName("hay");
+    app.setApplicationName("h3nd-x");
     app.setApplicationVersion("0.2.0");
 
-    // Matches the window to hay.desktop, so the compositor (Wayland app_id)
+    // Matches the window to h3nd-x.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon.
-    app.setDesktopFileName("hay");
-    app.setWindowIcon(QIcon::fromTheme("hay"));
+    app.setDesktopFileName("h3nd-x");
+    app.setWindowIcon(QIcon::fromTheme("h3nd-x"));
 
     QQuickStyle::setStyle("Material");
 
@@ -69,7 +69,7 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     PortalFilePicker picker;
-    const QString state = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/hay";
+    const QString state = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/h3nd-x";
     const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     Backend backend(state, cache, &picker);
     Mpris mpris(&backend);
@@ -81,7 +81,7 @@ int main(int argc, char *argv[]) {
     if (!arguments.isEmpty())
         backend.add(arguments, true);
 
-    qmlRegisterType<WaveRing>("Hay", 1, 0, "WaveRing");
+    qmlRegisterType<WaveRing>("H3ndX", 1, 0, "WaveRing");
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

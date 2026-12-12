@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// About Hay, and every shortcut: from the i in the corner, or with ?.
+// About H3nd-X, and every shortcut: from the i in the corner, or with ?.
 Rectangle {
     id: overlay
     color: Qt.alpha(theme.background, 0.85)
@@ -64,7 +64,7 @@ Rectangle {
                 RowLayout {
                     spacing: 8
                     Text {
-                        text: "Hay"
+                        text: "H3nd-X"
                         color: theme.foreground
                         font.pixelSize: 22
                         font.weight: Font.DemiBold

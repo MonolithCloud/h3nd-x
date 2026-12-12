@@ -8,7 +8,7 @@
 class Backend;
 
 // MPRIS, so the keyboard's media keys, playerctl, and the desktop's media
-// widgets can see and control what Hay is playing.
+// widgets can see and control what H3nd-X is playing.
 class Mpris : public QObject {
     Q_OBJECT
 
@@ -39,8 +39,8 @@ public:
     bool canQuit() const { return true; }
     bool canRaise() const { return true; }
     bool hasTrackList() const { return false; }
-    QString identity() const { return QStringLiteral("Hay"); }
-    QString desktopEntry() const { return QStringLiteral("hay"); }
+    QString identity() const { return QStringLiteral("H3nd-X"); }
+    QString desktopEntry() const { return QStringLiteral("h3nd-x"); }
     QStringList supportedUriSchemes() const { return {QStringLiteral("file")}; }
     QStringList supportedMimeTypes() const;
 

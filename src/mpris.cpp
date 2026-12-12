@@ -14,7 +14,7 @@ const QString kPlayerInterface = QStringLiteral("org.mpris.MediaPlayer2.Player")
 
 QDBusObjectPath trackId(int index) {
     return QDBusObjectPath(index < 0 ? QStringLiteral("/org/mpris/MediaPlayer2/TrackList/NoTrack")
-                                     : QStringLiteral("/app/hay/track/%1").arg(index));
+                                     : QStringLiteral("/app/h3ndx/track/%1").arg(index));
 }
 }
 
@@ -26,9 +26,9 @@ Mpris::Mpris(Backend *backend, QObject *parent) : QObject(parent), m_backend(bac
     if (!bus.isConnected())
         return;
     bus.registerObject(kPath, this);
-    // A second Hay gets its own name, as MPRIS asks, rather than none.
-    if (!bus.registerService(QStringLiteral("org.mpris.MediaPlayer2.hay")))
-        bus.registerService(QStringLiteral("org.mpris.MediaPlayer2.hay.instance%1")
+    // A second H3nd-X gets its own name, as MPRIS asks, rather than none.
+    if (!bus.registerService(QStringLiteral("org.mpris.MediaPlayer2.h3ndx")))
+        bus.registerService(QStringLiteral("org.mpris.MediaPlayer2.h3ndx.instance%1")
                                 .arg(QCoreApplication::applicationPid()));
 
     connect(backend, &Backend::playingChanged, this, [this] { notify({"PlaybackStatus"}); });

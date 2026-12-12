@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Shapes
-import Hay
+import H3ndX
 
 import "Icons.js" as Icons
 
@@ -14,7 +14,7 @@ ApplicationWindow {
     minimumWidth: 260
     minimumHeight: 260
     visible: true
-    title: backend.title.length > 0 ? qsTr("%1 — Hay").arg(backend.title) : "Hay"
+    title: backend.title.length > 0 ? qsTr("%1 — H3nd-X").arg(backend.title) : "H3nd-X"
     color: theme.background
     Behavior on color { ColorAnimation { duration: 300 } }
 
@@ -394,7 +394,7 @@ ApplicationWindow {
             }
 
             // Faint in the corners above the bar: how the music is drawn,
-            // and about Hay.
+            // and about H3nd-X.
             GhostButton {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom

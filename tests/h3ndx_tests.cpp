@@ -26,7 +26,7 @@ public:
 const QString kNoTool = QStringLiteral("/bin/false");
 }
 
-class HayTests : public QObject {
+class H3ndXTests : public QObject {
     Q_OBJECT
 
 private slots:
@@ -375,7 +375,7 @@ private slots:
         for (int i = 1; i < shades.size(); ++i)
             QVERIFY(shades[i].lightnessF() > shades[i - 1].lightnessF());
 
-        // A light theme reads as light, and a theme without colours keeps Hay's own.
+        // A light theme reads as light, and a theme without colours keeps H3nd-X's own.
         write(dir.path() + "/theme/colors.toml", "background = \"#fbf1c7\"\nforeground = \"#3c3836\"\n");
         QTRY_VERIFY(!theme.dark());
         // Without a dark_background, a darker shade of the background.
@@ -715,5 +715,5 @@ private:
     }
 };
 
-QTEST_MAIN(HayTests)
-#include "hay_tests.moc"
+QTEST_MAIN(H3ndXTests)
+#include "h3ndx_tests.moc"
