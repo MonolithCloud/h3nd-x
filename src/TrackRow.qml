@@ -15,11 +15,30 @@ Item {
 
     readonly property bool current: index === backend.currentIndex
     readonly property bool selected: ListView.isCurrentItem
+    // Being dragged to another place in the list: its own slot is left
+    // empty while a copy follows the pointer.
+    property bool lifted: false
+    // Moved aside to make room for a track being dragged past.
+    property real shift: 0
+    property bool animateShift: true
     signal picked()
     signal activated()
+    // Pressed and pulled up or down: where in the row it was taken, and then
+    // where the pointer is, in the window.
+    signal dragStarted(real grabY)
+    signal dragMoved(real sceneY)
+    signal dragEnded(bool dropped)
 
     width: ListView.view ? ListView.view.width : 0
     height: 52
+    opacity: lifted ? 0 : 1
+    transform: Translate {
+        y: row.shift
+        Behavior on y {
+            enabled: row.animateShift
+            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        }
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -31,11 +50,37 @@ Item {
 
     HoverHandler { id: hover }
 
-    // One click picks the track and plays it.
+    // One click picks the track and plays it; pressed and pulled, it's
+    // carried to another place instead.
     MouseArea {
+        id: mouse
         anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
+        preventStealing: true
+        cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+        property real pressY: 0
+        property bool dragging: false
+        // Kept until the next press, so letting go doesn't count as a click.
+        property bool dragged: false
+
+        onPressed: (event) => {
+            pressY = event.y
+            dragged = false
+        }
+        onPositionChanged: (event) => {
+            if (!dragging && Math.abs(event.y - pressY) >= Qt.styleHints.startDragDistance) {
+                dragging = true
+                dragged = true
+                row.dragStarted(pressY)
+            }
+            if (dragging)
+                row.dragMoved(mapToItem(null, event.x, event.y).y)
+        }
+        onReleased: if (dragging) { dragging = false; row.dragEnded(true) }
+        onCanceled: if (dragging) { dragging = false; row.dragEnded(false) }
         onClicked: {
+            if (dragged)
+                return
             row.picked()
             row.activated()
         }

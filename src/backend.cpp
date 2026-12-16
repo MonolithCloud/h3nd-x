@@ -349,6 +349,39 @@ void Backend::removeAt(int index) {
     scheduleSave();
 }
 
+void Backend::move(int from, int to) {
+    const int count = m_playlist.count();
+    if (from < 0 || from >= count || to < 0 || to >= count || from == to)
+        return;
+    remember();
+    m_playlist.move(from, to);
+
+    // Where a track that was at index i is now.
+    const auto moved = [from, to](int i) {
+        if (i == from)
+            return to;
+        if (from < to && i > from && i <= to)
+            return i - 1;
+        if (from > to && i >= to && i < from)
+            return i + 1;
+        return i;
+    };
+    const int current = m_current < 0 ? -1 : moved(m_current);
+    // In order, next() follows the new order; shuffled, the same tracks are
+    // still to come, wherever they now sit.
+    if (m_shuffle) {
+        for (int &i : m_order)
+            i = moved(i);
+    }
+    if (current != m_current) {
+        m_current = current;
+        emit currentChanged();
+    }
+    if (!m_shuffle)
+        rebuildOrder();
+    scheduleSave();
+}
+
 void Backend::clear() {
     if (m_playlist.count() == 0)
         return;

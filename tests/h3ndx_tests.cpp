@@ -174,6 +174,47 @@ private slots:
         QCOMPARE(backend.title(), QString("4 Song"));
     }
 
+    void movingKeepsTheCurrentTrack()
+    {
+        QTemporaryDir dir;
+        Backend backend(dir.filePath("state"), dir.filePath("cache"), nullptr, nullptr, kNoTool, kNoTool);
+        backend.add(makeAlbum(dir, 4));
+        backend.playIndex(1);
+        backend.pause();
+
+        // The playing track carried down, then a track moved past it.
+        backend.move(1, 3);
+        QCOMPARE(backend.currentIndex(), 3);
+        QCOMPARE(backend.title(), QString("2 Song"));
+        QCOMPARE(backend.playlist()->at(1).displayTitle(), QString("3 Song"));
+        backend.move(0, 3);
+        QCOMPARE(backend.currentIndex(), 2);
+        QCOMPARE(backend.title(), QString("2 Song"));
+
+        // next() follows the new order.
+        backend.next();
+        QCOMPARE(backend.title(), QString("1 Song"));
+
+        backend.undo();
+        QCOMPARE(backend.playlist()->at(3).displayTitle(), QString("2 Song"));
+    }
+
+    void movingWhileShuffledKeepsWhatsLeft()
+    {
+        QTemporaryDir dir;
+        Backend backend(dir.filePath("state"), dir.filePath("cache"), nullptr, nullptr, kNoTool, kNoTool);
+        backend.add(makeAlbum(dir, 6));
+        backend.setShuffle(true);
+        QStringList before;
+        for (int i : backend.order())
+            before << backend.playlist()->at(i).displayTitle();
+        backend.move(5, 0);
+        QStringList after;
+        for (int i : backend.order())
+            after << backend.playlist()->at(i).displayTitle();
+        QCOMPARE(after, before);
+    }
+
     void undoAndRedoRemovals()
     {
         QTemporaryDir dir;

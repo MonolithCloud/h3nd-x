@@ -180,9 +180,145 @@ Rectangle {
             highlightMoveDuration: 0
             keyNavigationEnabled: false
             ScrollBar.vertical: ScrollBar {}
+
+            // A track being carried to another place: where it came from,
+            // where it would land, and where its floating copy is (in the
+            // bar's coordinates, taken where it was grabbed).
+            property int dragFrom: -1
+            property int dropTo: -1
+            property real dragY: 0
+            property real grabY: 0
+            // Rows slide aside while dragging, but not when the drop
+            // reorders them for real.
+            property bool animateShift: true
+            property bool settling: false
+            property string dragTitle
+            property string dragArtist
+            property var dragDuration
+            readonly property int rowHeight: 52
+            readonly property real ghostY: {
+                const top = mapToItem(bar, 0, 0).y
+                return Math.max(top - rowHeight / 2,
+                                Math.min(top + height - rowHeight / 2, dragY - grabY))
+            }
+            property real settleY: 0
+
+            // The slot the copy's middle is over.
+            function updateDrop() {
+                const middle = contentItem.mapFromItem(bar, 0, ghostY + rowHeight / 2).y - originY
+                dropTo = Math.max(0, Math.min(count - 1, Math.floor(middle / rowHeight)))
+            }
+            function slotY(index) {
+                return contentItem.mapToItem(bar, 0, originY + index * rowHeight).y
+            }
+            // Lets go: the copy glides into its slot, then the track moves.
+            function release(dropped) {
+                if (!dropped)
+                    dropTo = dragFrom
+                settling = true
+                settleY = ghostY
+                settle.to = slotY(dropTo)
+                settle.start()
+            }
+            function finishDrag() {
+                const from = dragFrom, to = dropTo
+                animateShift = false
+                dragFrom = -1
+                dropTo = -1
+                settling = false
+                if (to >= 0 && to !== from) {
+                    backend.move(from, to)
+                    currentIndex = to
+                }
+                animateShift = true
+            }
+
+            NumberAnimation {
+                id: settle
+                target: list
+                property: "settleY"
+                duration: 140
+                easing.type: Easing.OutCubic
+                onFinished: list.finishDrag()
+            }
+
             delegate: TrackRow {
+                lifted: index === list.dragFrom
+                animateShift: list.animateShift
+                shift: {
+                    const from = list.dragFrom, to = list.dropTo
+                    if (from < 0 || to < 0 || index === from)
+                        return 0
+                    if (from < to && index > from && index <= to)
+                        return -list.rowHeight
+                    if (from > to && index >= to && index < from)
+                        return list.rowHeight
+                    return 0
+                }
                 onPicked: list.currentIndex = index
                 onActivated: bar.play(index)
+                onDragStarted: (grabY) => {
+                    if (list.settling)
+                        return
+                    // The current item outlives scrolling out of view, so the
+                    // row carrying the drag is never let go mid-way.
+                    list.currentIndex = index
+                    list.dragTitle = title
+                    list.dragArtist = artist
+                    list.dragDuration = duration
+                    list.grabY = grabY
+                    list.dragY = mapToItem(bar, 0, grabY).y
+                    list.dropTo = index
+                    list.dragFrom = index
+                }
+                onDragMoved: (sceneY) => {
+                    if (list.dragFrom < 0 || list.settling)
+                        return
+                    list.dragY = bar.mapFromItem(null, 0, sceneY).y
+                    list.updateDrop()
+                }
+                onDragEnded: (dropped) => {
+                    if (list.dragFrom >= 0 && !list.settling)
+                        list.release(dropped)
+                }
+            }
+
+            // The empty slot the track will land in.
+            Rectangle {
+                visible: list.dragFrom >= 0
+                x: 6
+                width: list.width - 12
+                y: list.originY + Math.max(0, list.dropTo) * list.rowHeight
+                height: list.rowHeight
+                radius: Math.min(4, theme.radius)
+                color: Qt.alpha(theme.accent, 0.12)
+                border.width: 1
+                border.color: Qt.alpha(theme.accent, 0.45)
+                Behavior on y {
+                    enabled: list.animateShift
+                    NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                }
+            }
+
+            // Held near the top or bottom edge, the list scrolls on its own.
+            Timer {
+                interval: 16
+                repeat: true
+                running: list.dragFrom >= 0 && !list.settling && list.contentHeight > list.height
+                onTriggered: {
+                    const y = list.mapFromItem(bar, 0, list.ghostY + list.rowHeight / 2).y
+                    const zone = list.rowHeight
+                    let step = 0
+                    if (y < zone)
+                        step = -Math.min(zone, zone - y) / 3
+                    else if (y > list.height - zone)
+                        step = Math.min(zone, y - (list.height - zone)) / 3
+                    if (step === 0)
+                        return
+                    list.contentY = Math.max(list.originY,
+                            Math.min(list.originY + list.contentHeight - list.height, list.contentY + step))
+                    list.updateDrop()
+                }
             }
 
             Text {
@@ -200,6 +336,89 @@ Rectangle {
             Layout.rightMargin: 12
             Layout.preferredHeight: 1
             color: theme.line
+        }
+    }
+
+    // The track being dragged, lifted off the list and following the pointer.
+    Item {
+        id: ghost
+        visible: list.dragFrom >= 0
+        z: 5
+        x: list.x + 6
+        y: list.settling ? list.settleY : list.ghostY
+        width: list.width - 12
+        height: list.rowHeight
+        scale: visible && !list.settling ? 1.02 : 1
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+        // A soft shadow from a few widening, fading rings: no shader, so it
+        // draws the same on every GPU.
+        Repeater {
+            model: 4
+            Rectangle {
+                required property int index
+                anchors.fill: parent
+                anchors.margins: -(index + 1) * 2
+                anchors.topMargin: -(index + 1) * 2 + 4
+                anchors.bottomMargin: -(index + 1) * 2 - 4
+                radius: card.radius + (index + 1) * 2
+                color: "transparent"
+                border.width: 2
+                border.color: Qt.rgba(0, 0, 0, 0.22 - index * 0.05)
+            }
+        }
+        Rectangle {
+            id: card
+            anchors.fill: parent
+            radius: Math.min(6, Math.max(4, theme.radius))
+            color: theme.background
+            border.width: 1
+            border.color: theme.accent
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            // Where the row's time sits, left of its remove button.
+            anchors.rightMargin: 14 + 28 + 12 - 6
+            spacing: 12
+
+            Item {
+                Layout.preferredWidth: 28
+                Layout.fillHeight: true
+                PathIcon {
+                    anchors.centerIn: parent
+                    width: 20; height: 20
+                    path: Icons.grip
+                    color: theme.accent
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Text {
+                    Layout.fillWidth: true
+                    text: list.dragTitle
+                    color: theme.foreground
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: list.dragArtist.length > 0
+                    text: list.dragArtist
+                    color: theme.muted
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                }
+            }
+            Text {
+                text: Icons.clock(list.dragDuration)
+                color: theme.muted
+                font.pixelSize: 13
+                font.features: { "tnum": 1 }
+            }
         }
     }
 

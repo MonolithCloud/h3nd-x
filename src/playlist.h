@@ -48,6 +48,8 @@ public:
     // Appends the files, returning the index of the first one, or -1.
     int append(const QList<QUrl> &files);
     void removeAt(int index);
+    // Moves a track so it ends up at index to.
+    void move(int from, int to);
 
     static const QStringList &audioExtensions();
     static bool isAudio(const QString &path);

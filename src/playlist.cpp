@@ -110,6 +110,16 @@ void Playlist::removeAt(int index) {
     emit totalDurationChanged();
 }
 
+void Playlist::move(int from, int to) {
+    if (from < 0 || from >= m_tracks.size() || to < 0 || to >= m_tracks.size() || from == to)
+        return;
+    // Qt counts the destination as the row the track lands before, taken
+    // before it's lifted out: one further on when moving down.
+    beginMoveRows({}, from, from, {}, to > from ? to + 1 : to);
+    m_tracks.move(from, to);
+    endMoveRows();
+}
+
 const QStringList &Playlist::audioExtensions() {
     static const QStringList extensions{
         "mp3", "flac", "ogg", "oga", "opus", "m4a", "m4b", "aac", "wav", "aif", "aiff",

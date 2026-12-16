@@ -97,6 +97,8 @@ public:
     Q_INVOKABLE void changeVolume(double delta);
     Q_INVOKABLE void cycleRepeat();
     Q_INVOKABLE void removeAt(int index);
+    // Moves a track to another place in the playlist; what's playing plays on.
+    Q_INVOKABLE void move(int from, int to);
     Q_INVOKABLE void clear();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
